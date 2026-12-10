@@ -1,0 +1,112 @@
+# Bench build: Daisy Seed on a breadboard
+
+This is the first hardware stage. It wires the five footswitches, five LEDs and the jog wheel to a Daisy Seed
+on a breadboard, so you can try the pedalboard firmware (`make -j8 PEDALBOARD=1`) before any PCB or enclosure is made.
+There is no screen, no guitar input stage and no knobs at this stage.
+
+Nothing here has been run on real hardware yet. The Seed 3 in particular is untested with this firmware (see the end).
+
+## Parts
+
+| Qty | Part | Notes |
+|---|---|---|
+| 1 | Daisy Seed (the 65 MB version) | Seed 3 is on order. |
+| 1-2 | Full-size 830-point breadboard | The Seed takes up a lot of the width. |
+| 5 | Momentary (normally open) footswitches | Any will do for the bench. Two wires each. |
+| 1 | Rotary encoder with push button (EC11 type) | Three pins for turn (A, common, B) and two for the push button. |
+| 5 | 5 mm LEDs | Any colour. |
+| 5 | Resistors, 220 to 330 ohm | One in series with each LED. |
+| - | Jumper wires, male-male and male-female | |
+| 1 | USB cable for the Seed | Power and flashing. Use USB only at this stage. |
+
+## Wiring
+
+Use the **D number** (D0, D1, ...) from the Daisy Seed pinout diagram, not the physical pin position. Check the
+diagram that matches your board version. Every "GND" goes to any ground pin on the Seed.
+
+The firmware turns on the Seed's internal pull-up resistors for all switches, so each one has one leg on its pin and
+the other leg on GND. No resistors are needed for the switches.
+
+### Footswitches
+
+| Switch (left to right) | Seed pin | Other leg |
+|---|---|---|
+| 1 | D0 | GND |
+| 2 | D1 | GND |
+| 3 | D2 | GND |
+| 4 | D3 | GND |
+| 5 | D4 | GND |
+
+### LEDs
+
+A high output turns the LED on. For each LED: Seed pin, then the resistor, then the LED's long leg (anode).
+The short leg (cathode) goes to GND.
+
+| LED | Seed pin |
+|---|---|
+| 1 | D26 |
+| 2 | D27 |
+| 3 | D28 |
+| 4 | D29 |
+| 5 | D30 |
+
+### Jog wheel
+
+| Encoder pin | Seed pin |
+|---|---|
+| A | D21 |
+| B | D22 |
+| Common (middle pin of the three) | GND |
+| Push button, one leg | D23 |
+| Push button, other leg | GND |
+
+If the wheel moves the selection the wrong way, swap the wires on D21 and D22.
+
+## Audio
+
+For this stage, feed the Seed a **line-level** signal, such as a phone or laptop headphone output turned low, and
+take the output to a powered speaker or an amplifier's line input. Don't plug a guitar straight in: a pickup needs a
+proper buffered input stage, which we haven't built yet. Don't connect headphones to the Seed's output either.
+Check the Seed's datasheet for its maximum input level before connecting anything.
+
+Keep the volume low for the first test. The effects run at their default settings and the overdrive can be loud.
+
+## Flashing
+
+You need `pedalboard.bin`. It can be built from the repo (`make -j8 PEDALBOARD=1` in `Software/GuitarPedal`,
+which needs the ARM toolchain from upstream's README), or you can be given a ready-made copy.
+
+Put the Seed in its bootloader (hold BOOT, tap RESET, release BOOT), then either:
+
+- upload `pedalboard.bin` with the Daisy web programmer, or
+- run `make program-dfu PEDALBOARD=1` (needs `dfu-util`).
+
+## Test steps
+
+Do these in order and change one thing at a time. Stop at the first step that doesn't work.
+
+1. **Power only.** Plug in USB with the audio unplugged. Nothing should get warm and no LED should be lit.
+   (All five effects start switched off.)
+2. **One switch, one LED.** Press footswitch 1. LED 1 should light and stay lit. Press again and it goes out.
+   Repeat for 2 to 5. If an LED never lights, check its direction (long leg towards the resistor) first.
+3. **Audio passes.** Connect the line-level source and the speaker, with the volume low. You should hear the
+   source clean with all LEDs off.
+4. **Effects.** Switch each on in turn and listen: 1 compressor (subtle), 2 overdrive (obvious), 3 chorus,
+   4 delay (repeats), 5 reverb (tail). Switching should be free of clicks.
+5. **Jog wheel, selecting.** Turn the wheel a click. The selected slot's LED should flash for about two seconds.
+   The first turn after a pause only wakes the selection. Turn again to move along the row.
+6. **Jog wheel, moving.** Select slot 2, then press the wheel in and turn. The overdrive should move along the
+   row. Footswitch 3 should then switch the overdrive, since the switches belong to positions. An effect that was
+   on stays on when it moves.
+7. **Leave it running** for 10 minutes with everything switched on. Note any crackles, dropouts or heat.
+
+## What to tell me
+
+Which step failed and what you saw. If audio breaks up with several effects on, say which ones, because that
+tells us how much processing the Seed has left.
+
+## Seed 3
+
+The Seed 3 has a different audio codec from earlier boards, and the libDaisy copy in this repo doesn't mention it.
+Reports say existing firmware runs on it, but we haven't confirmed that. If there is no audio after flashing but the LEDs and
+switches work, the likely fix is a newer libDaisy and a rebuild.

@@ -11,6 +11,7 @@ Code for the five-slot touchscreen pedalboard. It sits beside upstream's single-
 | `../Hardware-Modules/guitar_pedal_board.h/.cpp` | Pin map for 5 footswitches, 5 LEDs and the jog wheel (VARIANT_PEDALBOARD). |
 | `jog_navigator.h` | Screen-free jog wheel logic: select a slot, press-and-turn to move its effect, LED flash for the selection. |
 | `pedalboard_main.cpp` | The application: footswitches, jog wheel, LEDs and the audio callback. |
+| `BENCH_BUILD.md` | Parts, wiring and test steps for trying the firmware on a breadboard. |
 | `tests/` | Host-side tests for the chain and jog wheel. Run `tests/run_tests.sh` (needs only g++). |
 
 ## How the chain behaves
