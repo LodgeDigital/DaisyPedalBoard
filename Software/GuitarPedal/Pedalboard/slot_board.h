@@ -1,0 +1,140 @@
+#pragma once
+#ifndef SLOT_BOARD_H
+#define SLOT_BOARD_H
+
+#include "../Effect-Modules/base_effect_module.h"
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+
+#ifdef __cplusplus
+
+/** @file slot_board.h
+ *
+ * A row of effect "slots" that run in series, like pedals on a board.
+ *
+ * - Footswitch N toggles whatever effect currently sits in position N.
+ * - Effects can be moved to a different position (drag and drop on the touchscreen).
+ *   Each effect keeps its own on/off state when it moves.
+ * - Everything that changes the chain (toggle, move, assign) is applied on the audio
+ *   thread, between samples, so the UI thread never touches effects mid-process.
+ *
+ * Threading model:
+ *   Process(), ToggleSlot() and SetTempo() are called from the audio callback only.
+ *   RequestMove() and RequestAssign() may be called from the main loop (UI) at any
+ *   time; they only queue a command. The read-only getters are safe to call from either
+ *   side but may show a value one block old.
+ *
+ * Effects are not owned by the board. Several upstream modules are single-instance only
+ * (see Effect-Modules/effect_chain.cpp), so the board refuses to put the same effect
+ * object in two positions.
+ */
+
+namespace bkshepherd {
+
+class SlotBoard {
+  public:
+    static constexpr int kSlotCount = 5;
+
+    /** Time a slot takes to fade in or out when toggled. */
+    static constexpr float kToggleFadeSeconds = 0.05f;
+    /** Time the whole output takes to dip out and back in around a re-ordering. */
+    static constexpr float kReorderDipSeconds = 0.012f;
+
+    SlotBoard();
+
+    /**
+       Set up the board. Effects must already have had Init(sampleRate) called on them.
+       \param sampleRate        Audio sample rate in Hz.
+       \param stereo            true to run effects through ProcessStereo, false for ProcessMono.
+       \param effects           kSlotCount pointers in starting order. nullptr leaves a slot empty.
+       \param initiallyEnabled  Bit N set = the effect starting in position N is on at power-up.
+     */
+    void Init(float sampleRate, bool stereo, BaseEffectModule *const effects[kSlotCount], uint8_t initiallyEnabled = 0);
+
+    // ---- Audio thread ----
+
+    /** Process one sample frame through the chain. In mono mode outR just mirrors outL. */
+    void Process(float inL, float inR, float &outL, float &outR);
+
+    /** Toggle the effect in a position (footswitch press). Ignored for empty or invalid positions. */
+    void ToggleSlot(int position);
+
+    /** Forward a tempo to every effect in the chain. */
+    void SetTempo(uint32_t bpm);
+
+    // ---- Any thread ----
+
+    /**
+       Queue a move: take the effect in position `from` and insert it at position `to`,
+       shifting the ones in between by one place. Returns false if the queue is full or
+       the positions are invalid or equal.
+     */
+    bool RequestMove(int from, int to);
+
+    /**
+       Queue replacing the effect in a position (nullptr empties it). The new effect starts
+       switched off. Returns false if the queue is full or the position is invalid.
+       The change is ignored when it is applied if the effect is already in another position.
+     */
+    bool RequestAssign(int position, BaseEffectModule *effect);
+
+    /** Effect currently in a position, or nullptr. */
+    BaseEffectModule *GetEffectAt(int position) const;
+
+    /** Position holding this effect, or -1. Use before RequestAssign to avoid duplicates. */
+    int FindEffect(const BaseEffectModule *effect) const;
+
+    /** Whether the effect in a position is switched on (the target, not the fade). */
+    bool IsEnabled(int position) const;
+
+    /** 0..1 brightness for the LED above a position, following the fade. */
+    float GetLedBrightness(int position) const;
+
+    /** True while commands are waiting or the reorder dip is in progress. */
+    bool IsBusy() const;
+
+  private:
+    enum class CommandType : uint8_t { None, Move, Assign };
+
+    struct Command {
+        CommandType type = CommandType::None;
+        uint8_t a = 0; // Move: from. Assign: position.
+        uint8_t b = 0; // Move: to.
+        BaseEffectModule *effect = nullptr;
+    };
+
+    struct Slot {
+        BaseEffectModule *effect = nullptr;
+        bool enabled = false;
+        float fade = 0.0f; // 0 = bypassed, 1 = fully on
+    };
+
+    // Single producer (UI) / single consumer (audio) command queue.
+    static constexpr uint32_t kQueueSize = 8; // must be a power of two
+    Command m_queue[kQueueSize];
+    std::atomic<uint32_t> m_queueHead; // next slot the UI writes
+    std::atomic<uint32_t> m_queueTail; // next slot audio reads
+
+    Slot m_slots[kSlotCount];
+    std::atomic<BaseEffectModule *> m_publishedEffect[kSlotCount];
+    std::atomic<bool> m_publishedEnabled[kSlotCount];
+    std::atomic<float> m_publishedFade[kSlotCount];
+
+    enum class Dip : uint8_t { Idle, FadingOut, FadingIn };
+    Dip m_dip;
+    float m_masterGain;
+    Command m_dipCommand;
+
+    float m_toggleStep;
+    float m_dipStep;
+    bool m_stereo;
+
+    bool Enqueue(const Command &c);
+    void ApplyCommand(const Command &c);
+    void Publish();
+};
+
+} // namespace bkshepherd
+#endif
+#endif

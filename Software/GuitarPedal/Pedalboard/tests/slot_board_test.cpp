@@ -1,0 +1,199 @@
+// Host-side tests for SlotBoard. Build and run with ./run_tests.sh
+#include "../slot_board.h"
+#include <cmath>
+#include <cstdio>
+#include <vector>
+
+using namespace bkshepherd;
+
+static int g_failures = 0;
+#define CHECK(cond, msg)                                                                                                                 \
+    do {                                                                                                                                 \
+        if (!(cond)) {                                                                                                                   \
+            std::printf("FAIL: %s  (%s:%d)\n", msg, __FILE__, __LINE__);                                                                \
+            g_failures++;                                                                                                                \
+        }                                                                                                                                \
+    } while (0)
+#define NEAR(a, b, msg) CHECK(std::fabs((a) - (b)) < 1e-4f, msg)
+
+constexpr float kSR = 48000.0f;
+
+// out = in * gain + offset, so the order of effects changes the result.
+class MathEffect : public BaseEffectModule {
+  public:
+    MathEffect(float gain, float offset) : m_gain(gain), m_offset(offset) {}
+    void ProcessMono(float in) override { m_audioLeft = m_audioRight = in * m_gain + m_offset; }
+    void ProcessStereo(float inL, float inR) override {
+        m_audioLeft = inL * m_gain + m_offset;
+        m_audioRight = inR * m_gain + m_offset;
+    }
+    int processCalls = 0;
+    void CountAndProcess(float in) { processCalls++; ProcessMono(in); }
+
+  private:
+    float m_gain, m_offset;
+};
+
+// Counts Process calls so we can prove bypassed slots are skipped.
+class CountingEffect : public MathEffect {
+  public:
+    using MathEffect::MathEffect;
+    void ProcessMono(float in) override { processCalls++; MathEffect::ProcessMono(in); }
+    int processCalls = 0;
+};
+
+static float runSettled(SlotBoard &b, float in, int samples = 6000) {
+    float l = 0, r = 0;
+    for (int i = 0; i < samples; i++) b.Process(in, in, l, r);
+    return l;
+}
+
+static void test_series_order_and_move() {
+    MathEffect dbl(2.0f, 0.0f), plus1(1.0f, 1.0f);
+    BaseEffectModule *fx[5] = {&dbl, &plus1, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.Init(kSR, false, fx, 0b00011);
+    NEAR(runSettled(b, 1.0f), 3.0f, "dbl then +1: 1*2+1 = 3");
+
+    CHECK(b.RequestMove(1, 0), "move accepted");
+    NEAR(runSettled(b, 1.0f), 4.0f, "after move +1 then dbl: (1+1)*2 = 4");
+    CHECK(b.GetEffectAt(0) == &plus1 && b.GetEffectAt(1) == &dbl, "positions swapped");
+    CHECK(b.IsEnabled(0) && b.IsEnabled(1), "enabled state travels with effects");
+}
+
+static void test_move_insert_semantics() {
+    MathEffect a(1, 0), bb(1, 0), c(1, 0), d(1, 0), e(1, 0);
+    BaseEffectModule *fx[5] = {&a, &bb, &c, &d, &e};
+    SlotBoard b;
+    b.Init(kSR, false, fx);
+    b.RequestMove(0, 3);
+    runSettled(b, 0.0f);
+    CHECK(b.GetEffectAt(0) == &bb && b.GetEffectAt(1) == &c && b.GetEffectAt(2) == &d && b.GetEffectAt(3) == &a && b.GetEffectAt(4) == &e,
+          "move 0->3 shifts the middle left");
+    b.RequestMove(4, 1);
+    runSettled(b, 0.0f);
+    CHECK(b.GetEffectAt(0) == &bb && b.GetEffectAt(1) == &e && b.GetEffectAt(2) == &c && b.GetEffectAt(3) == &d && b.GetEffectAt(4) == &a,
+          "move 4->1 shifts the middle right");
+}
+
+static void test_toggle_and_travelling_state() {
+    MathEffect dbl(2.0f, 0.0f), plus1(1.0f, 1.0f);
+    BaseEffectModule *fx[5] = {&dbl, &plus1, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.Init(kSR, false, fx, 0);
+    NEAR(runSettled(b, 1.0f), 1.0f, "all off = clean pass-through");
+
+    b.ToggleSlot(0);
+    NEAR(runSettled(b, 1.0f), 2.0f, "switch 1 turns on the effect in position 1");
+    CHECK(dbl.IsEnabled() && !plus1.IsEnabled(), "SetEnabled forwarded to the effect");
+
+    b.RequestMove(0, 1); // dbl (on) moves behind plus1 (off)
+    runSettled(b, 1.0f);
+    CHECK(b.IsEnabled(1) && !b.IsEnabled(0), "on state moved with the effect");
+    b.ToggleSlot(0); // switch 1 now controls plus1
+    NEAR(runSettled(b, 1.0f), 4.0f, "switch 1 now toggles whatever sits first: (1+1)*2");
+
+    b.ToggleSlot(2); // empty slot: no effect, no crash
+    b.ToggleSlot(9);
+    b.ToggleSlot(-1);
+    NEAR(runSettled(b, 1.0f), 4.0f, "toggling empty or invalid slots is ignored");
+}
+
+static void test_bypassed_slot_not_processed() {
+    CountingEffect fx1(2.0f, 0.0f);
+    BaseEffectModule *fx[5] = {&fx1, nullptr, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.Init(kSR, false, fx, 0);
+    runSettled(b, 1.0f, 1000);
+    CHECK(fx1.processCalls == 0, "off effect costs no CPU");
+    b.ToggleSlot(0);
+    runSettled(b, 1.0f, 1000);
+    CHECK(fx1.processCalls > 900, "on effect is processed every sample");
+}
+
+static void test_no_clicks() {
+    // Constant input through a 2x effect: the output step per sample must stay small
+    // during a toggle and during a reorder.
+    MathEffect dbl(2.0f, 0.0f), plus1(1.0f, 1.0f);
+    BaseEffectModule *fx[5] = {&dbl, &plus1, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.Init(kSR, false, fx, 0b11);
+    runSettled(b, 1.0f);
+
+    float l = 0, r = 0, prev = 3.0f, maxStep = 0.0f;
+    auto run = [&](int n) {
+        for (int i = 0; i < n; i++) {
+            b.Process(1.0f, 1.0f, l, r);
+            maxStep = std::fmax(maxStep, std::fabs(l - prev));
+            prev = l;
+        }
+    };
+    b.ToggleSlot(0);
+    run(4000);
+    CHECK(maxStep < 0.01f, "toggle fade is click-free");
+
+    maxStep = 0.0f;
+    b.RequestMove(0, 1);
+    run(4000);
+    CHECK(maxStep < 0.02f, "reorder dip is click-free");
+    CHECK(!b.IsBusy(), "board idle after the reorder");
+}
+
+static void test_assign_and_duplicates() {
+    MathEffect a(2, 0), c(1, 5);
+    BaseEffectModule *fx[5] = {&a, nullptr, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.Init(kSR, false, fx, 0b1);
+    runSettled(b, 1.0f);
+
+    b.RequestAssign(2, &c);
+    runSettled(b, 1.0f);
+    CHECK(b.GetEffectAt(2) == &c && !b.IsEnabled(2), "assigned effect arrives switched off");
+    CHECK(b.FindEffect(&c) == 2 && b.FindEffect(&a) == 0, "FindEffect reports positions");
+
+    b.RequestAssign(3, &a); // already in position 0
+    runSettled(b, 1.0f);
+    CHECK(b.GetEffectAt(3) == nullptr, "duplicate effect refused");
+
+    b.RequestAssign(0, nullptr);
+    runSettled(b, 1.0f);
+    CHECK(b.GetEffectAt(0) == nullptr && !a.IsEnabled(), "empty slot passes audio through and old effect is switched off");
+
+    // Init also refuses duplicates
+    BaseEffectModule *dup[5] = {&a, &a, nullptr, nullptr, nullptr};
+    SlotBoard b2;
+    b2.Init(kSR, false, dup, 0b11);
+    CHECK(b2.GetEffectAt(0) == &a && b2.GetEffectAt(1) == nullptr, "Init drops a duplicate");
+}
+
+static void test_queue_and_stereo() {
+    MathEffect a(1, 0), c(1, 0);
+    BaseEffectModule *fx[5] = {&a, &c, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.Init(kSR, true, fx, 0);
+    int accepted = 0;
+    for (int i = 0; i < 20; i++) accepted += b.RequestMove(0, 1) ? 1 : 0;
+    CHECK(accepted == 8, "queue holds 8 commands, extra requests are refused");
+    CHECK(!b.RequestMove(0, 0) && !b.RequestMove(-1, 2) && !b.RequestMove(0, 5), "bad positions refused");
+    CHECK(!b.RequestAssign(7, &a), "bad assign position refused");
+    for (int i = 0; i < 30000; i++) { float l, r; b.Process(0, 0, l, r); }
+    CHECK(!b.IsBusy(), "queue drains");
+    CHECK(b.GetEffectAt(0) == &a && b.GetEffectAt(1) == &c, "8 swaps of the same pair end where they began");
+
+    float l = 0, r = 0;
+    for (int i = 0; i < 100; i++) b.Process(0.25f, -0.5f, l, r);
+    NEAR(l, 0.25f, "stereo left passes through");
+    NEAR(r, -0.5f, "stereo right passes through");
+}
+
+int main() {
+    test_series_order_and_move();
+    test_move_insert_semantics();
+    test_toggle_and_travelling_state();
+    test_bypassed_slot_not_processed();
+    test_no_clicks();
+    test_assign_and_duplicates();
+    test_queue_and_stereo();
+    if (g_failures == 0) std::printf("All SlotBoard tests passed\n");
+    return g_failures == 0 ? 0 : 1;
+}
