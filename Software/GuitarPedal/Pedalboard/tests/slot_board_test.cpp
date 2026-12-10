@@ -1,4 +1,5 @@
 // Host-side tests for SlotBoard. Build and run with ./run_tests.sh
+#include "../jog_navigator.h"
 #include "../slot_board.h"
 #include <cmath>
 #include <cstdio>
@@ -186,6 +187,60 @@ static void test_queue_and_stereo() {
     NEAR(r, -0.5f, "stereo right passes through");
 }
 
+static void test_jog_navigator() {
+    MathEffect a(1, 0), b2(1, 0), c(1, 0), d(1, 0), e(1, 0);
+    BaseEffectModule *fx[5] = {&a, &b2, &c, &d, &e};
+    SlotBoard board;
+    board.Init(kSR, true, fx);
+    JogNavigator jog;
+    jog.Init(kSR);
+    const size_t blk = 48;
+
+    CHECK(!jog.IsAwake(), "selection starts asleep");
+    jog.Update(+1, false, blk, board);
+    CHECK(jog.IsAwake() && jog.Selected() == 0, "first turn only wakes the selection");
+    jog.Update(+1, false, blk, board);
+    jog.Update(+1, false, blk, board);
+    CHECK(jog.Selected() == 2, "turning moves the selection");
+    jog.Update(+1, false, blk, board);
+    jog.Update(+1, false, blk, board);
+    jog.Update(+1, false, blk, board);
+    CHECK(jog.Selected() == 4, "selection stops at the last slot");
+    jog.Update(-1, false, blk, board);
+    CHECK(jog.Selected() == 3, "and moves back");
+
+    // Press and turn carries the effect.
+    jog.Update(-1, true, blk, board);
+    CHECK(jog.Selected() == 2, "selection follows a carried effect");
+    runSettled(board, 0.0f);
+    CHECK(board.GetEffectAt(2) == &d && board.GetEffectAt(3) == &c, "pressed turn moved the effect from 3 to 2");
+
+    // Edge: pressed turn at the end of the row does nothing.
+    for (int i = 0; i < 4; i++) jog.Update(-1, false, blk, board);
+    CHECK(jog.Selected() == 0, "selection reaches the first slot");
+    jog.Update(-1, true, blk, board);
+    CHECK(jog.Selected() == 0 && !board.IsBusy(), "no move off the end of the row");
+
+    // LED flash only while awake and only on the selected slot.
+    bool sawHigh = false, sawLow = false;
+    for (int i = 0; i < 400; i++) {
+        jog.Update(0, false, blk, board);
+        float v = jog.LedLevel(0, 0.5f);
+        if (v == 1.0f) sawHigh = true;
+        if (v == 0.0f) sawLow = true;
+        NEAR(jog.LedLevel(3, 0.5f), 0.5f, "other LEDs keep their normal level");
+        if (!jog.IsAwake()) break;
+    }
+    CHECK(sawHigh && sawLow, "selected LED flashes while awake");
+    for (int i = 0; i < 4000 && jog.IsAwake(); i++) jog.Update(0, false, blk, board);
+    CHECK(!jog.IsAwake(), "selection falls asleep after about two seconds");
+    NEAR(jog.LedLevel(0, 0.5f), 0.5f, "asleep: LEDs show plain state");
+
+    // A pressed turn on a sleeping selection must not move anything.
+    jog.Update(+1, true, blk, board);
+    CHECK(jog.Selected() == 0 && !board.IsBusy(), "pressed turn on a sleeping selection only wakes it");
+}
+
 int main() {
     test_series_order_and_move();
     test_move_insert_semantics();
@@ -194,6 +249,7 @@ int main() {
     test_no_clicks();
     test_assign_and_duplicates();
     test_queue_and_stereo();
-    if (g_failures == 0) std::printf("All SlotBoard tests passed\n");
+    test_jog_navigator();
+    if (g_failures == 0) std::printf("All SlotBoard and JogNavigator tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

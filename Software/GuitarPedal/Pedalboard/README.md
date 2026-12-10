@@ -9,7 +9,9 @@ Code for the five-slot touchscreen pedalboard. It sits beside upstream's single-
 |---|---|
 | `slot_board.h/.cpp` | The chain: five positions, per-effect on/off with a short fade, reordering, assigning effects. |
 | `../Hardware-Modules/guitar_pedal_board.h/.cpp` | Pin map for 5 footswitches, 5 LEDs and the jog wheel (VARIANT_PEDALBOARD). |
-| `tests/` | Host-side tests for the chain. Run `tests/run_tests.sh` (needs only g++). |
+| `jog_navigator.h` | Screen-free jog wheel logic: select a slot, press-and-turn to move its effect, LED flash for the selection. |
+| `pedalboard_main.cpp` | The application: footswitches, jog wheel, LEDs and the audio callback. |
+| `tests/` | Host-side tests for the chain and jog wheel. Run `tests/run_tests.sh` (needs only g++). |
 
 ## How the chain behaves
 
@@ -32,13 +34,29 @@ Code for the five-slot touchscreen pedalboard. It sits beside upstream's single-
 `RequestAssign` can be called from the main loop (touchscreen or jog wheel). They only queue a
 command (up to 8) which the audio callback applies.
 
+## Building and flashing
+
+From `Software/GuitarPedal`, with the Daisy toolchain set up as in upstream's README:
+
+    make -j8 PEDALBOARD=1
+
+This produces `build/pedalboard.bin`, flashed the same way as upstream's firmware (bootloader first, then
+`make program-dfu`). Without `PEDALBOARD=1` the Makefile builds upstream's single-effect pedal as before.
+
+It builds cleanly with the xPack arm-none-eabi-gcc 10.3.1 toolchain: about 176 KB of program memory
+(37% of the Daisy's 480 KB) and 14.6 MB of the 64 MB SDRAM. It has not been run on a board yet.
+
+## Using it (no screen yet)
+
+- Footswitch N toggles the effect in position N. Everything starts off.
+- Turn the jog wheel to wake the selection (the selected slot's LED flashes), then turn to move along the row.
+- Press the wheel in and turn to carry the selected effect to the next position.
+- The starting row is Compressor, Overdrive, Chorus, Delay, Reverb, all at default settings.
+
 ## Not done yet
 
-- The main application that connects the hardware, the chain and the audio callback.
-- Display, touch and jog wheel UI.
-- Makefile entry for `Pedalboard/slot_board.cpp`. Add it with the main application.
-- Effects are assumed to have had `Init(sampleRate)` called before they are handed to the board.
-- Presets for the whole board (order, on/off states, knob values).
-- Compiling for the Daisy Seed. The chain logic is tested on a normal computer, and the hardware
-  file follows the same pattern as the existing variants, but neither has been built with the ARM
-  toolchain yet.
+- Display, touch UI and editing effect settings. This hardware has no knobs, so settings stay at their defaults.
+- Saving anything across power cycles (order, on/off, settings). Presets for the whole board are a later step.
+- Running on real hardware. Whether the Daisy can keep up with five effects at once is not known yet,
+  especially with heavier effects such as CloudSeed or the NAM amp model.
+- Relay true-bypass: audio always passes through the Daisy's converters.

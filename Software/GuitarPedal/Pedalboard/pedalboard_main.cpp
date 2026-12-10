@@ -1,0 +1,90 @@
+// Five-slot pedalboard application (build with: make -j8 PEDALBOARD=1).
+//
+// A first, screen-free version: five footswitches toggle five effects in a row, and the jog wheel
+// selects and re-orders them. The touchscreen will replace the jog wheel navigation later.
+//
+// Effects run at their default settings for now, since this hardware has no knobs and there is no
+// display to edit them on yet. Nothing is saved across power cycles yet either.
+
+#include "../Effect-Modules/chorus_module.h"
+#include "../Effect-Modules/compressor_module.h"
+#include "../Effect-Modules/delay_module.h"
+#include "../Effect-Modules/overdrive_module.h"
+#include "../Effect-Modules/reverb_module.h"
+#include "../Hardware-Modules/guitar_pedal_board.h"
+#include "jog_navigator.h"
+#include "slot_board.h"
+
+using namespace daisy;
+using namespace bkshepherd;
+
+// Same placement trick as upstream's guitar_pedal.cpp: keep the hardware object out of DTCMRAM.
+#define TEXT_SECTION __attribute__((section(".text")))
+GuitarPedalBoard TEXT_SECTION hardware;
+
+SlotBoard board;
+JogNavigator jog;
+
+// Effects the pedalboard starts with, left to right. DelayModule and ReverbModule can only exist
+// once (see Effect-Modules/effect_chain.cpp), which the board already enforces.
+static BaseEffectModule *startingEffects[SlotBoard::kSlotCount];
+
+static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size) {
+    hardware.ProcessDigitalControls();
+
+    // Footswitch N toggles the effect that is currently in position N.
+    for (int i = 0; i < GuitarPedalBoard::kFootswitchCount; i++) {
+        if (hardware.switches[i].RisingEdge()) {
+            board.ToggleSlot(i);
+        }
+    }
+
+    // Jog wheel: turn to select, press and turn to carry the selected effect along the row.
+    Encoder &wheel = hardware.encoders[GuitarPedalBoard::kJogWheelIndex];
+    jog.Update(wheel.Increment(), wheel.Pressed(), size, board);
+
+    // The guitar comes in on the left input and goes to both outputs.
+    for (size_t i = 0; i < size; i++) {
+        float left;
+        float right;
+        board.Process(in[0][i], in[0][i], left, right);
+        out[0][i] = left;
+        out[1][i] = right;
+    }
+
+    for (int i = 0; i < GuitarPedalBoard::kLedCount; i++) {
+        hardware.SetLed(i, jog.LedLevel(i, board.GetLedBrightness(i)));
+    }
+    hardware.UpdateLeds();
+}
+
+int main(void) {
+    const size_t blockSize = 48;
+    const bool boost = true; // 480 MHz instead of 400 MHz
+
+    hardware.Init(blockSize, boost);
+    const float sampleRate = hardware.AudioSampleRate();
+
+    startingEffects[0] = new CompressorModule();
+    startingEffects[1] = new OverdriveModule();
+    startingEffects[2] = new ChorusModule();
+    startingEffects[3] = new DelayModule();
+    startingEffects[4] = new ReverbModule();
+
+    for (int i = 0; i < SlotBoard::kSlotCount; i++) {
+        startingEffects[i]->Init(sampleRate);
+    }
+
+    // Everything starts switched off, so powering up gives a clean sound.
+    board.Init(sampleRate, hardware.SupportsStereo(), startingEffects, 0);
+    board.SetTempo(120);
+    jog.Init(sampleRate);
+
+    hardware.StartAudio(AudioCallback);
+
+    // The main loop has nothing to do yet. The touchscreen will run here, and queue changes to the
+    // board with board.RequestMove() / board.RequestAssign().
+    while (1) {
+        hardware.DelayMs(10);
+    }
+}

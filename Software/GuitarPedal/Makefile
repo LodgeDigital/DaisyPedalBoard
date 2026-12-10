@@ -12,7 +12,12 @@ endif
 # --- Project-local GCC toolchain configuration --- [end]
 
 # Project Name
-TARGET =  guitarpedal
+# make -j8 PEDALBOARD=1 builds the five-slot pedalboard (Pedalboard/) instead of the single-effect pedal.
+ifeq ($(PEDALBOARD),1)
+TARGET = pedalboard
+else
+TARGET = guitarpedal
+endif
 
 CPP_STANDARD = -std=gnu++20
 
@@ -31,8 +36,12 @@ $(CMSIS_DSP_DIR)/Source/SupportFunctions/arm_fill_f32.c \
 $(CMSIS_DSP_DIR)/Source/BasicMathFunctions/arm_scale_f32.c
 C_DEFS += -DARM_MATH_LOOPUNROLL
 
+ifeq ($(PEDALBOARD),1)
+CPP_SOURCES = Pedalboard/pedalboard_main.cpp Pedalboard/slot_board.cpp $(wildcard Util/*.cpp) $(wildcard Hardware-Modules/*.cpp)
+else
 CPP_SOURCES = guitar_pedal.cpp guitar_pedal_storage.cpp $(wildcard UI/*.cpp) $(wildcard Util/*.cpp) \
 $(wildcard Hardware-Modules/*.cpp)
+endif
 CPP_SOURCES += Effect-Modules/base_effect_module.cpp
 C_SOURCES += $(CMSIS_DSP_SRC)
 
