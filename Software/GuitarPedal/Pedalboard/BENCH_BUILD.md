@@ -62,6 +62,21 @@ The short leg (cathode) goes to GND.
 
 If the wheel moves the selection the wrong way, swap the wires on D21 and D22.
 
+#### Using a KY-040 module instead
+
+The KY-040 is an EC11 encoder on a small board with five pins. Its pins are named CLK, DT, SW, + and GND.
+
+| KY-040 pin | Seed pin |
+|---|---|
+| CLK | D21 |
+| DT | D22 |
+| SW | D23 |
+| + | **3V3** (the Seed's 3.3 V output) |
+| GND | GND |
+
+Connect + to 3.3 V, **not 5 V**. These boards normally have pull-up resistors that go to the + pin (the listing
+doesn't show the circuit), so 5 V there could put 5 V on the Seed's pins, which are only meant for 3.3 V.
+
 ## Audio
 
 For this stage, feed the Seed a **line-level** signal, such as a phone or laptop headphone output turned low, and
