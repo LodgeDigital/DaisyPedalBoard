@@ -140,6 +140,38 @@ static void test_no_clicks() {
     CHECK(!b.IsBusy(), "board idle after the reorder");
 }
 
+static void test_startup_fade_in() {
+    MathEffect dbl(2.0f, 0.0f);
+    BaseEffectModule *fx[5] = {&dbl, nullptr, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.Init(kSR, false, fx, 0b1);
+    b.BeginFadeIn(0.1f);
+
+    float l = 0, r = 0, prev = 0.0f, maxStep = 0.0f, first = -1.0f;
+    bool rising = true;
+    for (int i = 0; i < 4800; i++) { // 100 ms
+        b.Process(1.0f, 1.0f, l, r);
+        if (first < 0.0f) first = l;
+        maxStep = std::fmax(maxStep, std::fabs(l - prev));
+        if (l < prev - 1e-6f) rising = false;
+        prev = l;
+    }
+    CHECK(first < 0.01f, "starts almost silent");
+    CHECK(rising, "output only rises during the fade-in");
+    CHECK(maxStep < 0.001f, "start-up fade is click-free");
+    NEAR(l, 2.0f, "reaches full level after the fade");
+
+    // A move requested during the fade waits, then still works.
+    SlotBoard b2;
+    MathEffect plus1(1.0f, 1.0f);
+    BaseEffectModule *fx2[5] = {&dbl, &plus1, nullptr, nullptr, nullptr};
+    b2.Init(kSR, false, fx2, 0b11);
+    b2.BeginFadeIn(0.1f);
+    b2.RequestMove(1, 0);
+    CHECK(b2.IsBusy(), "board is busy during the start-up fade");
+    NEAR(runSettled(b2, 1.0f, 20000), 4.0f, "move applied after the fade: (1+1)*2");
+}
+
 static void test_assign_and_duplicates() {
     MathEffect a(2, 0), c(1, 5);
     BaseEffectModule *fx[5] = {&a, nullptr, nullptr, nullptr, nullptr};
@@ -247,6 +279,7 @@ int main() {
     test_toggle_and_travelling_state();
     test_bypassed_slot_not_processed();
     test_no_clicks();
+    test_startup_fade_in();
     test_assign_and_duplicates();
     test_queue_and_stereo();
     test_jog_navigator();

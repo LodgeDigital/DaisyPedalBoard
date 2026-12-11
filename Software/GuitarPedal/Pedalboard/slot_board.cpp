@@ -3,7 +3,7 @@
 using namespace bkshepherd;
 
 SlotBoard::SlotBoard()
-    : m_queueHead(0), m_queueTail(0), m_dip(Dip::Idle), m_masterGain(1.0f), m_toggleStep(1.0f), m_dipStep(1.0f), m_stereo(false) {
+    : m_queueHead(0), m_queueTail(0), m_dip(Dip::Idle), m_masterGain(1.0f), m_toggleStep(1.0f), m_dipStep(1.0f), m_fadeInStep(1.0f), m_sampleRate(48000.0f), m_stereo(false) {
     for (int i = 0; i < kSlotCount; i++) {
         m_publishedEffect[i].store(nullptr);
         m_publishedEnabled[i].store(false);
@@ -13,11 +13,13 @@ SlotBoard::SlotBoard()
 
 void SlotBoard::Init(float sampleRate, bool stereo, BaseEffectModule *const effects[kSlotCount], uint8_t initiallyEnabled) {
     m_stereo = stereo;
+    m_sampleRate = sampleRate;
 
     float toggleSamples = sampleRate * kToggleFadeSeconds;
     float dipSamples = sampleRate * kReorderDipSeconds;
     m_toggleStep = 1.0f / (toggleSamples < 1.0f ? 1.0f : toggleSamples);
     m_dipStep = 1.0f / (dipSamples < 1.0f ? 1.0f : dipSamples);
+    m_fadeInStep = m_dipStep;
 
     m_queueHead.store(0);
     m_queueTail.store(0);
@@ -65,9 +67,10 @@ void SlotBoard::Process(float inL, float inR, float &outL, float &outR) {
             m_dip = Dip::FadingIn;
         }
     } else if (m_dip == Dip::FadingIn) {
-        m_masterGain += m_dipStep;
+        m_masterGain += m_fadeInStep;
         if (m_masterGain >= 1.0f) {
             m_masterGain = 1.0f;
+            m_fadeInStep = m_dipStep;
             m_dip = Dip::Idle;
         }
     }
@@ -137,6 +140,13 @@ void SlotBoard::ToggleSlot(int position) {
     Slot &slot = m_slots[position];
     slot.enabled = !slot.enabled;
     slot.effect->SetEnabled(slot.enabled);
+}
+
+void SlotBoard::BeginFadeIn(float seconds) {
+    float samples = m_sampleRate * seconds;
+    m_fadeInStep = 1.0f / (samples < 1.0f ? 1.0f : samples);
+    m_masterGain = 0.0f;
+    m_dip = Dip::FadingIn; // queued commands wait until the fade has finished
 }
 
 void SlotBoard::SetTempo(uint32_t bpm) {

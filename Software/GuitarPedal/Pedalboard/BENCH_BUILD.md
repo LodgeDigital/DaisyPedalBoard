@@ -120,6 +120,8 @@ Do these in order and change one thing at a time. Stop at the first step that do
    (All five effects start switched off.)
 2. **One switch, one LED.** Press footswitch 1. LED 1 should light and stay lit. Press again and it goes out.
    Repeat for 2 to 5. If an LED never lights, check its direction (long leg towards the resistor) first.
+   (At power-up the sound fades in over about a tenth of a second, to hide any thump. Effects fade in and out over
+   about 50 ms when you switch them, and re-ordering dips the output for about 12 ms.)
 3. **Audio passes.** Connect the line-level source and the speaker, with the volume low. You should hear the
    source clean with all LEDs off.
 4. **Effects.** Switch each on in turn and listen: 1 compressor (subtle), 2 overdrive (obvious), 3 chorus,

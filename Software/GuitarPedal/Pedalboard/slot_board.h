@@ -60,6 +60,12 @@ class SlotBoard {
     /** Toggle the effect in a position (footswitch press). Ignored for empty or invalid positions. */
     void ToggleSlot(int position);
 
+    /**
+       Start silent and fade the output in over `seconds`. Call once, just before audio starts,
+       to hide any thump from the codec and analogue circuits settling at power-up.
+     */
+    void BeginFadeIn(float seconds);
+
     /** Forward a tempo to every effect in the chain. */
     void SetTempo(uint32_t bpm);
 
@@ -128,6 +134,8 @@ class SlotBoard {
 
     float m_toggleStep;
     float m_dipStep;
+    float m_fadeInStep;
+    float m_sampleRate;
     bool m_stereo;
 
     bool Enqueue(const Command &c);

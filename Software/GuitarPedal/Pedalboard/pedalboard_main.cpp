@@ -85,6 +85,7 @@ int main(void) {
     board.Init(sampleRate, hardware.SupportsStereo(), startingEffects, 0);
     board.SetTempo(120);
     jog.Init(sampleRate);
+    board.BeginFadeIn(0.15f); // hide any power-up thump while the codec and analogue stage settle
 
     // CPU load report over USB serial (does not wait for a terminal to be open).
     hardware.seed.StartLog(false);
