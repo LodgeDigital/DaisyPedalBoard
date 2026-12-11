@@ -3,12 +3,51 @@
 using namespace bkshepherd;
 
 SlotBoard::SlotBoard()
-    : m_queueHead(0), m_queueTail(0), m_dip(Dip::Idle), m_masterGain(1.0f), m_toggleStep(1.0f), m_dipStep(1.0f), m_fadeInStep(1.0f), m_sampleRate(48000.0f), m_stereo(false) {
+    : m_standaloneCount(0), m_queueHead(0), m_queueTail(0), m_dip(Dip::Idle), m_masterGain(1.0f), m_toggleStep(1.0f), m_dipStep(1.0f), m_fadeInStep(1.0f), m_sampleRate(48000.0f), m_stereo(false) {
     for (int i = 0; i < kSlotCount; i++) {
         m_publishedEffect[i].store(nullptr);
         m_publishedEnabled[i].store(false);
         m_publishedFade[i].store(0.0f);
     }
+    m_publishedStandaloneActive.store(false);
+    for (int i = 0; i < kMaxStandalone; i++) {
+        m_standaloneList[i] = nullptr;
+    }
+}
+
+bool SlotBoard::SetStandalone(const BaseEffectModule *effect) {
+    if (effect == nullptr) {
+        return false;
+    }
+    if (IsRegisteredStandalone(effect)) {
+        return true;
+    }
+    if (m_standaloneCount >= kMaxStandalone) {
+        return false;
+    }
+    m_standaloneList[m_standaloneCount++] = effect;
+    return true;
+}
+
+bool SlotBoard::IsRegisteredStandalone(const BaseEffectModule *effect) const {
+    if (effect == nullptr) {
+        return false;
+    }
+    for (int i = 0; i < m_standaloneCount; i++) {
+        if (m_standaloneList[i] == effect) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool SlotBoard::StandaloneIsOn() const {
+    for (int i = 0; i < kSlotCount; i++) {
+        if (m_slots[i].effect != nullptr && m_slots[i].standalone && m_slots[i].enabled) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void SlotBoard::Init(float sampleRate, bool stereo, BaseEffectModule *const effects[kSlotCount], uint8_t initiallyEnabled) {
@@ -37,12 +76,28 @@ void SlotBoard::Init(float sampleRate, bool stereo, BaseEffectModule *const effe
         }
 
         m_slots[i].effect = effect;
+        m_slots[i].standalone = IsRegisteredStandalone(effect);
         m_slots[i].enabled = (effect != nullptr) && ((initiallyEnabled >> i) & 1u);
-        m_slots[i].fade = m_slots[i].enabled ? 1.0f : 0.0f;
+
+        // Only one standalone effect may start on; the first one wins.
+        if (m_slots[i].enabled && m_slots[i].standalone) {
+            for (int j = 0; j < i; j++) {
+                if (m_slots[j].effect != nullptr && m_slots[j].standalone && m_slots[j].enabled) {
+                    m_slots[i].enabled = false;
+                }
+            }
+        }
 
         if (effect != nullptr) {
             effect->SetEnabled(m_slots[i].enabled);
         }
+    }
+
+    // Normal effects that are switched on stay on, but start held off when a standalone effect is on.
+    const bool standaloneOn = StandaloneIsOn();
+    for (int i = 0; i < kSlotCount; i++) {
+        const bool audible = m_slots[i].enabled && (m_slots[i].standalone || !standaloneOn);
+        m_slots[i].fade = audible ? 1.0f : 0.0f;
     }
 
     Publish();
@@ -79,14 +134,43 @@ void SlotBoard::Process(float inL, float inR, float &outL, float &outR) {
     float l = inL;
     float r = m_stereo ? inR : inL;
 
+    // Standalone rule. A standalone effect and the normal effects never run together, not even
+    // while fading, because that overlap is when the processor load would spike:
+    //  - while a standalone effect is on, normal effects are told to fade out;
+    //  - a standalone effect only starts to fade in once nothing else is audible;
+    //  - normal effects only fade back in once no standalone effect is audible.
+    bool standaloneOn = false;
+    int standaloneAudible = 0;
+    bool normalAudible = false;
+    for (int i = 0; i < kSlotCount; i++) {
+        const Slot &s = m_slots[i];
+        if (s.effect == nullptr) {
+            continue;
+        }
+        if (s.standalone) {
+            standaloneOn = standaloneOn || s.enabled;
+            standaloneAudible += (s.fade > 0.0f) ? 1 : 0;
+        } else if (s.fade > 0.0f) {
+            normalAudible = true;
+        }
+    }
+
     for (int i = 0; i < kSlotCount; i++) {
         Slot &slot = m_slots[i];
         if (slot.effect == nullptr) {
             continue;
         }
 
+        bool target;
+        if (slot.standalone) {
+            const int othersAudible = standaloneAudible - ((slot.fade > 0.0f) ? 1 : 0);
+            target = slot.enabled && (slot.fade > 0.0f || (!normalAudible && othersAudible == 0));
+        } else {
+            target = slot.enabled && !standaloneOn && standaloneAudible == 0;
+        }
+
         // Ease the slot toward its target state.
-        if (slot.enabled) {
+        if (target) {
             if (slot.fade < 1.0f) {
                 slot.fade += m_toggleStep;
                 if (slot.fade > 1.0f) {
@@ -132,14 +216,32 @@ void SlotBoard::Process(float inL, float inR, float &outL, float &outR) {
     Publish();
 }
 
-void SlotBoard::ToggleSlot(int position) {
+bool SlotBoard::ToggleSlot(int position) {
     if (position < 0 || position >= kSlotCount || m_slots[position].effect == nullptr) {
-        return;
+        return false;
     }
 
     Slot &slot = m_slots[position];
-    slot.enabled = !slot.enabled;
+
+    // A normal effect cannot be switched while a standalone effect holds the chain.
+    if (!slot.standalone && StandaloneIsOn()) {
+        return false;
+    }
+
+    const bool turningOn = !slot.enabled;
+    if (turningOn && slot.standalone) {
+        // Only one standalone effect at a time: the newly chosen one replaces the other.
+        for (int i = 0; i < kSlotCount; i++) {
+            if (i != position && m_slots[i].effect != nullptr && m_slots[i].standalone && m_slots[i].enabled) {
+                m_slots[i].enabled = false;
+                m_slots[i].effect->SetEnabled(false);
+            }
+        }
+    }
+
+    slot.enabled = turningOn;
     slot.effect->SetEnabled(slot.enabled);
+    return true;
 }
 
 void SlotBoard::BeginFadeIn(float seconds) {
@@ -214,6 +316,18 @@ float SlotBoard::GetLedBrightness(int position) const {
     return m_publishedFade[position].load();
 }
 
+bool SlotBoard::IsStandaloneActive() const {
+    return m_publishedStandaloneActive.load();
+}
+
+bool SlotBoard::IsSuppressed(int position) const {
+    if (position < 0 || position >= kSlotCount) {
+        return false;
+    }
+    BaseEffectModule *effect = m_publishedEffect[position].load();
+    return m_publishedStandaloneActive.load() && effect != nullptr && !IsRegisteredStandalone(effect);
+}
+
 bool SlotBoard::IsBusy() const {
     return m_dip != Dip::Idle || m_queueTail.load() != m_queueHead.load();
 }
@@ -259,6 +373,7 @@ void SlotBoard::ApplyCommand(const Command &c) {
             slot.effect->SetEnabled(false);
         }
         slot.effect = c.effect;
+        slot.standalone = IsRegisteredStandalone(c.effect);
         slot.enabled = false;
         slot.fade = 0.0f;
         if (slot.effect != nullptr) {
@@ -275,4 +390,5 @@ void SlotBoard::Publish() {
         m_publishedEnabled[i].store(m_slots[i].enabled, std::memory_order_relaxed);
         m_publishedFade[i].store(m_slots[i].fade, std::memory_order_relaxed);
     }
+    m_publishedStandaloneActive.store(StandaloneIsOn(), std::memory_order_relaxed);
 }

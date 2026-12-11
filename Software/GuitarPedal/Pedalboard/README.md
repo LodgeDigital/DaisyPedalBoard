@@ -29,6 +29,22 @@ Code for the five-slot touchscreen pedalboard. It sits beside upstream's single-
   are single-instance only. An empty position passes audio straight through.
 - New effects assigned to a position start switched off.
 
+### Standalone effects
+
+Some effects (a big reverb such as CloudSeed, neural amp models) may use too much processor time to
+run alongside others. Register them with `board.SetStandalone(effect)` before `Init()`. Then:
+
+- While a standalone effect is on, every other effect is faded out and skipped. Their own on/off
+  states are kept, so they all come back as they were when the standalone effect is switched off.
+- Only one standalone effect can be on at a time. Turning on a second one replaces the first.
+- Pressing a normal effect's footswitch while a standalone effect is on is ignored (`ToggleSlot`
+  returns false). The UI can grey those slots out using `IsSuppressed(position)`.
+- A standalone effect and the normal effects are never audible at the same time, even during the
+  fade, so the processor load cannot spike at the hand-over. The cost is a short dip to the dry
+  guitar (about 50 ms) between them.
+- Nothing is registered yet: the five starting effects are all light. Which effects to register
+  should be decided from the CPU load readings on the real board.
+
 ## Threading
 
 `Process`, `ToggleSlot` and `SetTempo` belong in the audio callback. `RequestMove` and

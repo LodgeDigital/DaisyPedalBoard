@@ -273,6 +273,135 @@ static void test_jog_navigator() {
     CHECK(jog.Selected() == 0 && !board.IsBusy(), "pressed turn on a sleeping selection only wakes it");
 }
 
+// ---- Standalone effects ----
+
+static void test_standalone_holds_the_chain() {
+    CountingEffect comp(2.0f, 0.0f), drive(1.0f, 1.0f), big(1.0f, 10.0f), delay(1.0f, 0.0f), rev(1.0f, 0.0f);
+    BaseEffectModule *fx[5] = {&comp, &drive, &big, &delay, &rev};
+    SlotBoard b;
+    CHECK(b.SetStandalone(&big), "register a standalone effect");
+    b.Init(kSR, false, fx, 0b00011); // compressor and drive on, big off
+    NEAR(runSettled(b, 1.0f), 3.0f, "normal effects chain as usual: 1*2+1");
+    CHECK(!b.IsStandaloneActive() && !b.IsSuppressed(0), "nothing suppressed yet");
+
+    CHECK(b.ToggleSlot(2), "switching the standalone effect on is accepted");
+    float out = runSettled(b, 1.0f);
+    NEAR(out, 11.0f, "standalone on: only it is heard (1+10), the others are out of the chain");
+    CHECK(b.IsStandaloneActive(), "standalone is reported active");
+    CHECK(b.IsSuppressed(0) && b.IsSuppressed(1) && b.IsSuppressed(3) && b.IsSuppressed(4), "the other slots are reported suppressed");
+    CHECK(!b.IsSuppressed(2), "the standalone slot itself is not suppressed");
+    CHECK(b.IsEnabled(0) && b.IsEnabled(1), "suppressed effects keep their own on state");
+    NEAR(b.GetLedBrightness(0), 0.0f, "suppressed LED goes dark");
+
+    // Suppressed effects are skipped entirely.
+    int before = comp.processCalls;
+    runSettled(b, 1.0f, 1000);
+    CHECK(comp.processCalls == before, "suppressed effects use no CPU");
+
+    // A normal effect cannot be pressed while the standalone effect is on.
+    CHECK(!b.ToggleSlot(3), "pressing a normal slot is ignored");
+    CHECK(!b.IsEnabled(3), "and it did not turn on");
+
+    // Switching the standalone effect off brings the chain back exactly as it was.
+    CHECK(b.ToggleSlot(2), "standalone off");
+    NEAR(runSettled(b, 1.0f), 3.0f, "compressor and drive come back");
+    CHECK(!b.IsStandaloneActive() && !b.IsSuppressed(0), "nothing suppressed afterwards");
+    CHECK(b.ToggleSlot(3), "normal slots can be pressed again");
+}
+
+static void test_standalone_never_overlaps_and_is_smooth() {
+    CountingEffect comp(2.0f, 0.0f), big(1.0f, 10.0f);
+    BaseEffectModule *fx[5] = {&comp, &big, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.SetStandalone(&big);
+    b.Init(kSR, false, fx, 0b00001);
+    runSettled(b, 1.0f);
+
+    bool overlap = false;
+    float prev = 2.0f, l = 0, r = 0; // the compressor alone gives 1*2
+    float maxStep = 0.0f;
+    b.ToggleSlot(1); // standalone on
+    for (int i = 0; i < 12000; i++) {
+        b.Process(1.0f, 1.0f, l, r);
+        if (b.GetLedBrightness(0) > 0.0f && b.GetLedBrightness(1) > 0.0f) overlap = true;
+        maxStep = std::fmax(maxStep, std::fabs(l - prev));
+        prev = l;
+    }
+    b.ToggleSlot(1); // and off again
+    for (int i = 0; i < 12000; i++) {
+        b.Process(1.0f, 1.0f, l, r);
+        if (b.GetLedBrightness(0) > 0.0f && b.GetLedBrightness(1) > 0.0f) overlap = true;
+        maxStep = std::fmax(maxStep, std::fabs(l - prev));
+        prev = l;
+    }
+    CHECK(!overlap, "the standalone and normal effects are never audible at the same time");
+    CHECK(maxStep < 0.01f, "the hand-over is smooth, with no jumps");
+    NEAR(l, 2.0f, "back to the compressor alone at the end");
+}
+
+static void test_only_one_standalone() {
+    MathEffect a(1.0f, 10.0f), c(1.0f, 20.0f), n(3.0f, 0.0f);
+    BaseEffectModule *fx[5] = {&a, &c, &n, nullptr, nullptr};
+    SlotBoard b;
+    b.SetStandalone(&a);
+    b.SetStandalone(&c);
+    b.Init(kSR, false, fx, 0b100);
+    NEAR(runSettled(b, 1.0f), 3.0f, "normal effect alone");
+
+    b.ToggleSlot(0);
+    NEAR(runSettled(b, 1.0f), 11.0f, "first standalone on");
+    CHECK(b.ToggleSlot(1), "turning on a second standalone is accepted");
+    float swapped = runSettled(b, 1.0f);
+    CHECK(!b.IsEnabled(0) && b.IsEnabled(1), "the new one replaces the old one");
+    NEAR(swapped, 21.0f, "only the second standalone is heard");
+    b.ToggleSlot(1);
+    NEAR(runSettled(b, 1.0f), 3.0f, "normal effect returns");
+}
+
+static void test_standalone_starting_state_and_moves() {
+    MathEffect big(1.0f, 10.0f), n(3.0f, 0.0f), big2(1.0f, 20.0f);
+    BaseEffectModule *fx[5] = {&n, &big, &big2, nullptr, nullptr};
+    SlotBoard b;
+    b.SetStandalone(&big);
+    b.SetStandalone(&big2);
+    b.Init(kSR, false, fx, 0b111); // everything asked to start on
+    CHECK(b.IsEnabled(1) && !b.IsEnabled(2), "only the first standalone effect starts on");
+    NEAR(runSettled(b, 1.0f), 11.0f, "starts with the standalone effect and the normal one held off");
+    CHECK(b.IsEnabled(0), "the normal effect is still marked on, ready to come back");
+    b.ToggleSlot(1);
+    NEAR(runSettled(b, 1.0f), 3.0f, "turning the standalone off restores the normal effect");
+
+    // The flag travels with the effect when it is moved.
+    b.RequestMove(1, 3);
+    runSettled(b, 1.0f);
+    CHECK(b.GetEffectAt(3) == &big, "moved to position 3");
+    b.ToggleSlot(3);
+    NEAR(runSettled(b, 1.0f), 11.0f, "still standalone after the move");
+    CHECK(b.IsSuppressed(0) && !b.IsSuppressed(3), "suppression follows the standalone effect");
+    b.ToggleSlot(3);
+
+    // And an effect assigned into a slot later is recognised too.
+    MathEffect spare(1.0f, 30.0f);
+    b.SetStandalone(&spare); // registered late, but before it is assigned
+    b.RequestAssign(4, &spare);
+    runSettled(b, 1.0f);
+    b.ToggleSlot(4);
+    NEAR(runSettled(b, 1.0f), 31.0f, "an assigned standalone effect also holds the chain");
+}
+
+static void test_standalone_registration_limits() {
+    SlotBoard b;
+    MathEffect list[20] = {MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0),
+                           MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0),
+                           MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0),
+                           MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0), MathEffect(1, 0)};
+    CHECK(!b.SetStandalone(nullptr), "nullptr is refused");
+    int accepted = 0;
+    for (int i = 0; i < 20; i++) accepted += b.SetStandalone(&list[i]) ? 1 : 0;
+    CHECK(accepted == 16, "the list holds 16 and then says no");
+    CHECK(b.SetStandalone(&list[0]), "registering the same effect twice is harmless");
+}
+
 int main() {
     test_series_order_and_move();
     test_move_insert_semantics();
@@ -283,6 +412,11 @@ int main() {
     test_assign_and_duplicates();
     test_queue_and_stereo();
     test_jog_navigator();
+    test_standalone_holds_the_chain();
+    test_standalone_never_overlaps_and_is_smooth();
+    test_only_one_standalone();
+    test_standalone_starting_state_and_moves();
+    test_standalone_registration_limits();
     if (g_failures == 0) std::printf("All SlotBoard and JogNavigator tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

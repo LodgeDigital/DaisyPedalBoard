@@ -57,8 +57,13 @@ class SlotBoard {
     /** Process one sample frame through the chain. In mono mode outR just mirrors outL. */
     void Process(float inL, float inR, float &outL, float &outR);
 
-    /** Toggle the effect in a position (footswitch press). Ignored for empty or invalid positions. */
-    void ToggleSlot(int position);
+    /**
+       Toggle the effect in a position (footswitch press). Ignored for empty or invalid positions.
+       Returns false when the press was ignored: an empty or invalid position, or a normal effect
+       pressed while a standalone effect is on (switch the standalone effect off first).
+       Turning on a standalone effect turns off any other standalone effect that is on.
+     */
+    bool ToggleSlot(int position);
 
     /**
        Start silent and fade the output in over `seconds`. Call once, just before audio starts,
@@ -68,6 +73,19 @@ class SlotBoard {
 
     /** Forward a tempo to every effect in the chain. */
     void SetTempo(uint32_t bpm);
+
+    // ---- Before audio starts ----
+
+    /**
+       Mark an effect as standalone: too heavy to run alongside other effects (for example a big
+       reverb or a neural amp model). While a standalone effect is on, every other effect is
+       faded out and skipped, and they come back, with their own on/off states kept, when the
+       standalone effect is switched off. Only one standalone effect can be on at a time.
+
+       Call before Init() and before audio starts, for every standalone effect, including ones
+       that are not in a slot yet. Returns false if the list is full.
+     */
+    bool SetStandalone(const BaseEffectModule *effect);
 
     // ---- Any thread ----
 
@@ -97,6 +115,12 @@ class SlotBoard {
     /** 0..1 brightness for the LED above a position, following the fade. */
     float GetLedBrightness(int position) const;
 
+    /** True while a standalone effect is switched on (the target, not the fade). */
+    bool IsStandaloneActive() const;
+
+    /** True if the effect in a position is held off because a standalone effect is on. For greying out the UI. */
+    bool IsSuppressed(int position) const;
+
     /** True while commands are waiting or the reorder dip is in progress. */
     bool IsBusy() const;
 
@@ -113,8 +137,13 @@ class SlotBoard {
     struct Slot {
         BaseEffectModule *effect = nullptr;
         bool enabled = false;
-        float fade = 0.0f; // 0 = bypassed, 1 = fully on
+        bool standalone = false; // the effect was registered with SetStandalone()
+        float fade = 0.0f;       // 0 = bypassed, 1 = fully on
     };
+
+    static constexpr int kMaxStandalone = 16;
+    const BaseEffectModule *m_standaloneList[kMaxStandalone];
+    int m_standaloneCount;
 
     // Single producer (UI) / single consumer (audio) command queue.
     static constexpr uint32_t kQueueSize = 8; // must be a power of two
@@ -126,6 +155,7 @@ class SlotBoard {
     std::atomic<BaseEffectModule *> m_publishedEffect[kSlotCount];
     std::atomic<bool> m_publishedEnabled[kSlotCount];
     std::atomic<float> m_publishedFade[kSlotCount];
+    std::atomic<bool> m_publishedStandaloneActive;
 
     enum class Dip : uint8_t { Idle, FadingOut, FadingIn };
     Dip m_dip;
@@ -138,6 +168,8 @@ class SlotBoard {
     float m_sampleRate;
     bool m_stereo;
 
+    bool IsRegisteredStandalone(const BaseEffectModule *effect) const;
+    bool StandaloneIsOn() const;
     bool Enqueue(const Command &c);
     void ApplyCommand(const Command &c);
     void Publish();

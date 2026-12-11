@@ -81,6 +81,9 @@ int main(void) {
         startingEffects[i]->Init(sampleRate);
     }
 
+    // Heavy effects (a big reverb such as CloudSeed, neural amp models) will be registered here with
+    // board.SetStandalone(effect) once they are added to the pedal. None of the five starting effects needs it.
+
     // Everything starts switched off, so powering up gives a clean sound.
     board.Init(sampleRate, hardware.SupportsStereo(), startingEffects, 0);
     board.SetTempo(120);
