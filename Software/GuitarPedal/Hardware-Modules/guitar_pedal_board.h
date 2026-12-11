@@ -22,13 +22,15 @@ namespace bkshepherd {
 
    Daisy Seed pin map (the full plan, including parts that are not coded yet):
 
-     D0  - D4   footswitches 1-5 (to ground, internal pull-ups, debounced in software)
-     D5         display reset                    (not initialised yet)
-     D6         display spare / wait line        (not initialised yet)
+     D0         footswitch 1 (to ground, internal pull-ups, debounced in software)
+     D1  - D6   kept free for a possible microSD card (SDMMC1: D3, D2, D1, D0, CMD, CLK)
      D7  - D10  SPI1 to the display: CS, SCK, MISO, MOSI (not initialised yet)
      D11, D12   I2C1 SCL, SDA to the touch controller (not initialised yet)
-     D13, D14   USART1 TX, RX, kept free for MIDI or a serial link
-     D15 - D20  analogue inputs, kept free (expression pedal, extra knobs)
+     D13        display reset                    (not initialised yet)
+     D14        display spare / wait line        (not initialised yet)
+     D15 - D18  footswitches 2-5
+     D19        preset switch (planned, not coded yet)
+     D20        expression pedal input (planned, not coded yet)
      D21, D22   jog wheel A and B
      D23        jog wheel push button
      D24, D25   touch controller interrupt and reset (not initialised yet)

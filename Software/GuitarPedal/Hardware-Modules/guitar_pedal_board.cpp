@@ -16,7 +16,8 @@ void GuitarPedalBoard::Init(size_t blockSize, bool boost) {
     m_supportsStereo = true;
 
     // Footswitches 1-5, left to right. Index N is the footswitch under slot N.
-    Pin switchPins[kFootswitchCount] = {seed::D0, seed::D1, seed::D2, seed::D3, seed::D4};
+    // D1 to D6 are left free on purpose: the Seed's microSD interface uses them if a card slot is added later.
+    Pin switchPins[kFootswitchCount] = {seed::D0, seed::D15, seed::D16, seed::D17, seed::D18};
     InitSwitches(kFootswitchCount, switchPins);
 
     // One LED per footswitch, same order.

@@ -31,6 +31,15 @@ Ideas we have talked about and not built. Nothing here is a commitment. Move an 
 - **Phone control over Bluetooth** for naming and editing presets, using a small ESP32 module on the spare
   serial pins (D13 and D14). The Seed has no radio of its own.
 
+## Possible upgrades
+- **microSD card slot.** The Seed 3 has a card interface (pins D1 to D6; the simpler 1-bit mode needs D4, D5, D6 only)
+  and its datasheet gives wiring guidance. Presets are tiny and fit in the Seed's flash, so the card is not needed for
+  them. It would help with moving presets to and from a computer, large files such as amp or cabinet captures, longer
+  startup animations and firmware updates from the card. Needs a slot on the case, pull-up resistors on the data
+  lines and short wiring on the PCB. D1 to D6 are kept free for it.
+- **Addressable LEDs** (one data pin, level shifter, driver code) so each effect keeps its own colour. V1 uses plain
+  LEDs with colours tied to positions.
+
 ## Build and hardware
 - **Clear screen cover.** Thin polycarbonate or acrylic over the window. Touch through it has to be tested.
 - **Larger cap for the small footswitch plungers** if the Cenpek switches feel fiddly. An easy printed part.
