@@ -21,8 +21,22 @@ Nothing here has been run on real hardware yet. The Seed 3 in particular is unte
 
 ## Wiring
 
-Use the **D number** (D0, D1, ...) from the Daisy Seed pinout diagram, not the physical pin position. Check the
-diagram that matches your board version. Every "GND" goes to any ground pin on the Seed.
+Use the pin names below. The physical pin numbers are from the Seed 3 datasheet (v2.1.0), counting 1 to 20 up one
+side from the USB-C end and 21 to 40 back down the other.
+
+| Name | Physical pin | Name | Physical pin |
+|---|---|---|---|
+| D0 | 1 | D26 | 33 |
+| D1 | 2 | D27 | 34 |
+| D2 | 3 | D28 | 35 |
+| D3 | 4 | D29 | 36 |
+| D4 | 5 | D30 | 37 |
+| D21 | 28 | 3V3 digital | 38 |
+| D22 | 29 | VIN | 39 |
+| D23 | 30 | DGND | 40 |
+
+Every "GND" below goes to DGND (pin 40). The datasheet also says AGND (pin 20) must be connected to DGND, outside
+the Seed, and that ground should be connected before anything is connected to VIN.
 
 The firmware turns on the Seed's internal pull-up resistors for all switches, so each one has one leg on its pin and
 the other leg on GND. No resistors are needed for the switches.
@@ -71,7 +85,7 @@ The KY-040 is an EC11 encoder on a small board with five pins. Its pins are name
 | CLK | D21 |
 | DT | D22 |
 | SW | D23 |
-| + | **3V3** (the Seed's 3.3 V output) |
+| + | **3V3 digital** (pin 38, the Seed's 3.3 V output) |
 | GND | GND |
 
 Connect + to 3.3 V, **not 5 V**. These boards normally have pull-up resistors that go to the + pin (the listing
@@ -82,7 +96,9 @@ doesn't show the circuit), so 5 V there could put 5 V on the Seed's pins, which 
 For this stage, feed the Seed a **line-level** signal, such as a phone or laptop headphone output turned low, and
 take the output to a powered speaker or an amplifier's line input. Don't plug a guitar straight in: a pickup needs a
 proper buffered input stage, which we haven't built yet. Don't connect headphones to the Seed's output either.
-Check the Seed's datasheet for its maximum input level before connecting anything.
+The datasheet gives the audio inputs (pins 16 and 17) an absolute maximum of 1.8 V either way, about 3.6 V peak to peak
+or 1 V RMS, and says they are AC coupled. A phone turned well down is safely inside that. The outputs
+(pins 18 and 19) are line level, about 1 V RMS at full scale.
 
 Keep the volume low for the first test. The effects run at their default settings and the overdrive can be loud.
 
@@ -122,6 +138,15 @@ tells us how much processing the Seed has left.
 
 ## Seed 3
 
-The Seed 3 has a different audio codec from earlier boards, and the libDaisy copy in this repo doesn't mention it.
-Reports say existing firmware runs on it, but we haven't confirmed that. If there is no audio after flashing but the LEDs and
-switches work, the likely fix is a newer libDaisy and a rebuild.
+The Seed 3 datasheet lists its audio codec as the TAC5242. The libDaisy copy in this repo knows three older codecs
+(AK4556, WM8731 and PCM3060) and doesn't mention the TAC5242. Forum reports say existing firmware runs on the Seed 3,
+but I haven't confirmed that or how. If there is no audio after flashing but the LEDs and switches work, the likely
+fix is a newer libDaisy and a rebuild.
+
+Other facts from the datasheet that affect this build:
+
+- The Seed is 51 x 18 mm with its pin rows 15.24 mm (0.6 inch) apart. On a breadboard it fits across the centre
+  channel using columns c and g, which leaves four free holes on each pin's strip.
+- Power can come in through the USB-C port, or through VIN at 4 to 17 V (so 9 V works directly). Both inputs are
+  reverse protected and can be connected at the same time.
+- All pins except D17, D18, D21, D22 and D23 tolerate 5 V. The jog wheel uses D21 to D23, so keep it at 3.3 V.
