@@ -14,8 +14,9 @@ Nothing here has been run on real hardware yet. The Seed 3 in particular is unte
 | 1-2 | Full-size 830-point breadboard | The Seed takes up a lot of the width. |
 | 5 | Momentary (normally open) footswitches | Any will do for the bench. Two wires each. |
 | 1 | Rotary encoder with push button (EC11 type) | Three pins for turn (A, common, B) and two for the push button. |
-| 5 | 5 mm LEDs | Any colour. |
-| 5 | Resistors, 220 to 330 ohm | One in series with each LED. |
+| 5 | 5 mm LEDs | One each of red, yellow, white, blue and green. |
+| 3 | Resistors, 220 ohm | For the red, yellow and green LEDs. |
+| 2 | Resistors, 100 ohm | For the white and blue LEDs (see the note under LEDs). |
 | - | Jumper wires, male-male and male-female | |
 | 1 | USB cable for the Seed | Power and flashing. Use USB only at this stage. |
 
@@ -56,13 +57,19 @@ the other leg on GND. No resistors are needed for the switches.
 A high output turns the LED on. For each LED: Seed pin, then the resistor, then the LED's long leg (anode).
 The short leg (cathode) goes to GND.
 
-| LED | Seed pin |
-|---|---|
-| 1 | D26 |
-| 2 | D27 |
-| 3 | D28 |
-| 4 | D29 |
-| 5 | D30 |
+| LED | Colour | Resistor | Seed pin |
+|---|---|---|---|
+| 1 | Red | 220 ohm | D26 |
+| 2 | Yellow | 220 ohm | D27 |
+| 3 | White | 100 ohm | D28 |
+| 4 | Blue | 100 ohm | D29 |
+| 5 | Green | 220 ohm | D30 |
+
+The colour belongs to the position, left to right, and the screen's coloured bars will follow it later.
+
+White and blue LEDs need about 3 V to light and the Seed's pins give 3.3 V, so they get very little current and
+may be dim. The lower resistor helps. If they are still too dim to see, tell me. The fix is a small transistor
+stage running them from 5 V, or accepting dimmer blue and white LEDs. Red, yellow and green are not affected.
 
 ### Jog wheel
 
