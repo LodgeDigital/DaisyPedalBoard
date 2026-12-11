@@ -44,7 +44,7 @@ From `Software/GuitarPedal`, with the Daisy toolchain set up as in upstream's RE
 This produces `build/pedalboard.bin`, flashed the same way as upstream's firmware (bootloader first, then
 `make program-dfu`). Without `PEDALBOARD=1` the Makefile builds upstream's single-effect pedal as before.
 
-It builds cleanly with the xPack arm-none-eabi-gcc 10.3.1 toolchain: about 176 KB of program memory
+It builds cleanly with the xPack arm-none-eabi-gcc 10.3.1 toolchain: about 188 KB of program memory
 (37% of the Daisy's 480 KB) and 14.6 MB of the 64 MB SDRAM. It has not been run on a board yet.
 
 ## Using it (no screen yet)

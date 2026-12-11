@@ -12,6 +12,7 @@
 #include "../Effect-Modules/overdrive_module.h"
 #include "../Effect-Modules/reverb_module.h"
 #include "../Hardware-Modules/guitar_pedal_board.h"
+#include "util/CpuLoadMeter.h"
 #include "jog_navigator.h"
 #include "slot_board.h"
 
@@ -25,11 +26,15 @@ GuitarPedalBoard TEXT_SECTION hardware;
 SlotBoard board;
 JogNavigator jog;
 
+// Measures how much of each audio block's time the processing uses (1.0 = no time left).
+CpuLoadMeter cpuLoad;
+
 // Effects the pedalboard starts with, left to right. DelayModule and ReverbModule can only exist
 // once (see Effect-Modules/effect_chain.cpp), which the board already enforces.
 static BaseEffectModule *startingEffects[SlotBoard::kSlotCount];
 
 static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size) {
+    cpuLoad.OnBlockStart();
     hardware.ProcessDigitalControls();
 
     // Footswitch N toggles the effect that is currently in position N.
@@ -56,6 +61,7 @@ static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer
         hardware.SetLed(i, jog.LedLevel(i, board.GetLedBrightness(i)));
     }
     hardware.UpdateLeds();
+    cpuLoad.OnBlockEnd();
 }
 
 int main(void) {
@@ -80,11 +86,20 @@ int main(void) {
     board.SetTempo(120);
     jog.Init(sampleRate);
 
+    // CPU load report over USB serial (does not wait for a terminal to be open).
+    hardware.seed.StartLog(false);
+    cpuLoad.Init(sampleRate, blockSize);
+
     hardware.StartAudio(AudioCallback);
 
     // The main loop has nothing to do yet. The touchscreen will run here, and queue changes to the
     // board with board.RequestMove() / board.RequestAssign().
+    // Twice a second, print the audio CPU load in tenths of a percent (500 = 50.0%).
+    // Over 800 means little headroom; at 1000 the audio will crackle or drop out.
     while (1) {
-        hardware.DelayMs(10);
+        hardware.DelayMs(500);
+        const int avg = (int)(cpuLoad.GetAvgCpuLoad() * 1000.0f);
+        const int max = (int)(cpuLoad.GetMaxCpuLoad() * 1000.0f);
+        hardware.seed.PrintLine("cpu avg %d.%d%% max %d.%d%%", avg / 10, avg % 10, max / 10, max % 10);
     }
 }

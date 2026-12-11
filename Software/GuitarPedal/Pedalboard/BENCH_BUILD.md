@@ -130,11 +130,16 @@ Do these in order and change one thing at a time. Stop at the first step that do
    row. Footswitch 3 should then switch the overdrive, since the switches belong to positions. An effect that was
    on stays on when it moves.
 7. **Leave it running** for 10 minutes with everything switched on. Note any crackles, dropouts or heat.
+8. **Read the CPU load.** The firmware prints the audio processing load twice a second over the USB cable, as
+   `cpu avg 23.4% max 31.0%`. Open the Daisy web serial monitor (or any serial terminal, e.g. PuTTY on the
+   port the Seed appears as) with the Seed connected by USB. Note the numbers with all effects off, then with
+   each effect on alone, then all five on. Under about 80% is comfortable. Near 100% the audio will crackle.
+   `max` is the worst single block since power-up, so it only goes up. Power-cycle to reset it.
 
 ## What to tell me
 
 Which step failed and what you saw. If audio breaks up with several effects on, say which ones, because that
-tells us how much processing the Seed has left.
+tells us how much processing the Seed has left. Include the step 8 load numbers if you can.
 
 ## Seed 3
 
