@@ -1,0 +1,59 @@
+# Enclosure
+
+Case for the five-slot touch pedal: two folded steel sheets copied from a Line 6 case, a 3D-printed screen frame
+and two printed support posts. 350 x 160 mm, 60 mm high at the rear and 30 mm at the front (plus 5 mm feet).
+
+## Layout
+
+| Folder | What |
+|---|---|
+| `cad/` | CadQuery scripts. `build_case.py` builds both STEP files; `drawing.py` makes the threaded-holes drawing. |
+| `step/` | The two parts to send to a sheet-metal service. **Upload only the two part files**, never the `VIEW_ONLY` assembly (they price each STEP as a part). |
+| `drawings/` | Threaded-holes drawing for Sheet 2 (JLCCNC and PCBWay both ask for it). |
+| `pages/` | HTML source of the Case drawing, the 3D model and the support-post page. Open in a browser (the 3D pages load three.js from a CDN). |
+
+## Parts
+
+- **Sheet 1** (1 mm): base plate and two side walls with inward flanges. Unfinished mild or cold-rolled steel, painted by hand.
+- **Sheet 2** (1.5 mm): wrap: front, sloped top and rear. The top rests on the side-wall flanges with no screws.
+- Six M3 screws from underneath go into the wrap's front and rear flanges (3 each).
+
+## Hole positions (mm)
+
+Origin at the rear left of the base. x is across, y is from the rear.
+
+**Sheet 1, base**
+- Feet: Ø4.5 at (35, 30), (315, 30), (35, 130), (315, 130)
+- Screws up into the wrap: Ø4.5 at x = 60, 175, 290 and y = 9 and 151 (oversize on purpose, to absorb bend error)
+- Support posts: screw hole Ø4.5 at (140, 109) and (210, 109); peg hole Ø4.2 at (140, 131) and (210, 131)
+
+**Sheet 2, wrap**
+- Flange holes: Ø2.5 (M3 tap drill, tapped or clinch nut) at the same six x, y positions
+- Stomp switches: Ø12.5 at x = 35, 105, 175, 245, 315, 122 mm down the slope
+- Preset switch: Ø12.5 at x = 30, 50 mm down the slope
+- Jog wheel: Ø7.5 at x = 312, 48 mm down the slope
+- Screen cut-out: 230 x 78 centred at x = 175, 50 mm down the slope
+- Rear wall, 30 mm above the lower fold: IN x = 40, OUT x = 80, expression x = 200 (all Ø11.4, placeholder), USB-C panel cable x = 250 (Ø15), DC socket x = 300 (9.4 x 11.8 cut-out plus two Ø2.5 holes)
+
+## Support posts
+
+Two printed posts stand on the base between the stomp switches (x = 140 and 210) and carry the underside of the top through a
+2.5 mm foam pad. Each is a slot shape, 34 mm front to back by 16 mm wide, with its top cut to the lid slope (about 10.6 degrees).
+A self-tapping screw (3 mm, about 12 mm long) from underneath goes into a 2.5 mm pilot hole about 10 mm deep at the rear
+end. A 4 mm peg at the front end sits in the second hole so the post cannot twist. See `pages/SupportPost3D.html`.
+
+## Open items
+
+- Jack hole sizes are placeholders: measure the real jacks and the DC socket.
+- PCB standoff holes are not in the base yet: they wait for the PCB layout.
+- Stomp switch lug length, bracket size and lug spacing are not measured.
+- Jack hole height differs between the Case drawing and the 3D page (31 mm vs 23 mm above the base).
+- Printed mock-up still to test: fit of the switches, posts and screen frame.
+
+## Rebuilding
+
+```
+pip install cadquery matplotlib
+mkdir out && python3 cad/build_case.py out
+python3 cad/drawing.py out
+```

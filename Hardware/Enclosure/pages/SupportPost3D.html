@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Support post 3D model</title>
+<meta name="claude:search" content="Interactive 3D model of one printed support post for a guitar pedal case. A slot-shaped post stands on a steel base plate, with a sloped top, a foam pad, an M3 screw from underneath and a locating peg. Rotate, zoom and use the slider to pull the parts apart. Also called an exploded view.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f4f4f2;--fg:#1c1d1f;--muted:#6a6d72;--card:#fff;--line:#d9d9d4;--accent:#e8700a}
+@media (prefers-color-scheme:dark){:root{--bg:#17181a;--fg:#ececea;--muted:#9a9da3;--card:#202225;--line:#34363a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+header{padding:14px 16px 4px}
+h1{font-size:18px;margin:0 0 2px}
+header p{margin:0;color:var(--muted);font-size:13px}
+#stage{position:relative;height:min(62vh,520px);margin:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%}
+.fail{padding:24px;color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 12px;padding:6px 0}
+.bar label{font-size:13px;display:flex;gap:8px;align-items:center;flex:1 1 240px}
+.bar input[type=range]{flex:1;min-width:120px;accent-color:var(--accent)}
+.bar output{width:52px;color:var(--muted);font-variant-numeric:tabular-nums}
+.bar button{font:inherit;font-size:13px;padding:6px 12px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;cursor:pointer}
+.bar button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:6px 12px 20px}
+.notes div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.notes h2{font-size:13px;margin:0 0 4px}
+.notes p,.notes li{margin:0;font-size:13px;color:var(--muted)}
+.notes ul{margin:0;padding-left:16px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Support post</h1>
+  <p>One of the two printed posts that carry the underside of the top plate. Rotate with a finger or mouse, pinch or scroll to zoom.</p>
+</header>
+<div id="stage"></div>
+<div class="bar">
+  <label for="ex">Pull apart<input id="ex" type="range" min="0" max="40" value="0"><output id="exOut">0 mm</output></label>
+  <button id="lidB" aria-pressed="true">Show lid</button>
+  <button id="spin" aria-pressed="false">Turntable</button>
+</div>
+<div class="notes">
+  <div><h2>Post</h2><ul>
+    <li>Slot shape, 34 mm front to back by 16 mm wide</li>
+    <li>Top face cut to the lid's slope (10.6°), so it is flat against the pad</li>
+    <li>About 34 mm tall at the rear end, 28 mm at the front, 31 mm in the middle</li></ul></div>
+  <div><h2>Fixing</h2><ul>
+    <li>3 mm self-tapping screw (about 12 mm long) from under the base, at the rear end, biting into a 2.5 mm pilot hole about 10 mm deep in the post. No insert needed</li>
+    <li>4 mm peg at the front end, 22 mm from the screw, sits in a Ø4.2 hole so the post cannot twist</li></ul></div>
+  <div><h2>Top</h2><p>A 2.5 mm foam pad, cut to the same slot shape, with about 1.5 mm to spare under the lid, so small errors in the case do not push the lid up. Grey in the picture is the lid, shown only for context. Heights are for the current case drawing and will be checked on the printed mock-up.</p></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+  var stage=document.getElementById('stage');
+  if(!window.THREE||!THREE.OrbitControls){stage.innerHTML='<div class="fail">The 3D viewer could not load its library.</div>';return;}
+  var renderer;
+  try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}catch(e){stage.innerHTML='<div class="fail">This browser could not start 3D graphics.</div>';return;}
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  stage.appendChild(renderer.domElement);
+  var scene=new THREE.Scene();
+  var camera=new THREE.PerspectiveCamera(30,1,1,2000);
+  var controls=new THREE.OrbitControls(camera,renderer.domElement);
+  controls.enableDamping=true;controls.dampingFactor=.08;controls.target.set(0,14,0);
+  scene.add(new THREE.HemisphereLight(0xffffff,0x555566,.9));
+  var sun=new THREE.DirectionalLight(0xffffff,.9);sun.position.set(80,160,120);scene.add(sun);
+  var fill=new THREE.DirectionalLight(0xbfd0ff,.35);fill.position.set(-120,60,-80);scene.add(fill);
+
+  var mat=function(c,r,m){return new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,side:THREE.DoubleSide});};
+  var orange=mat(0xff8a1f,.7,.05), steel=mat(0x6b7078,.6,.3), rubber=mat(0x151617,.9,0), chrome=mat(0xc2c6cc,.35,.55);
+  var lidMat=mat(0x8a9099,.6,.2); lidMat.transparent=true; lidMat.opacity=.55;
+
+  // numbers from the case model (mm); x is across, z runs rear (-) to front (+), y is up
+  var T=Math.atan(30/160), TAN=Math.tan(T), COS=Math.cos(T);
+  var PL=34,PW=16,R=PW/2,H=PL/2-R;
+  var BASE_T=1, PAD=2.5, GAP=1.5, LID_T=1.5;
+  var topC=31;                                   // height of the post's top face at its centre, above the base
+  function slot(len,wid){var r=wid/2,h=len/2-r,s=new THREE.Shape();
+    s.moveTo(r,-h);s.lineTo(r,h);s.absarc(0,h,r,0,Math.PI,false);s.lineTo(-r,-h);s.absarc(0,-h,r,Math.PI,Math.PI*2,false);return s;}
+
+  var parts=[];  // {obj, dy}
+  function part(obj,dy){scene.add(obj);parts.push({o:obj,dy:dy,y0:obj.position.y});return obj;}
+
+  // base plate with two holes
+  var bs=new THREE.Shape();bs.moveTo(-34,-30);bs.lineTo(34,-30);bs.lineTo(34,30);bs.lineTo(-34,30);bs.lineTo(-34,-30);
+  [[0,-11,2.25],[0,11,2.1]].forEach(function(h){var p=new THREE.Path();p.absarc(h[0],h[1],h[2],0,Math.PI*2,true);bs.holes.push(p);});
+  var bg=new THREE.ExtrudeGeometry(bs,{depth:BASE_T,bevelEnabled:false,curveSegments:24});bg.rotateX(Math.PI/2);
+  var base=new THREE.Mesh(bg,steel);base.position.y=0;part(base,0);   // plate top at y=0, 1 mm thick below it
+
+  // post: slot extruded up, top face sloped
+  var pg=new THREE.ExtrudeGeometry(slot(PL,PW),{depth:10,bevelEnabled:false,curveSegments:24});pg.rotateX(-Math.PI/2);
+  var pp=pg.attributes.position;
+  for(var i=0;i<pp.count;i++){ if(pp.getY(i)>5){pp.setY(i,topC-pp.getZ(i)*TAN);} else {pp.setY(i,0);} }
+  pg.computeVertexNormals();
+  var post=new THREE.Mesh(pg,orange);part(post,12);
+
+  // peg at the front end, goes down into the base
+  var peg=new THREE.Mesh(new THREE.CylinderGeometry(2,2,BASE_T*.9,24),orange);peg.position.set(0,-BASE_T*.45,11);part(peg,12);
+
+  // foam pad, same slot shape, sloped
+  var padG=new THREE.Group();padG.position.set(0,topC+PAD,0);padG.rotation.x=T;
+  var pdg=new THREE.ExtrudeGeometry(slot(PL,PW),{depth:PAD,bevelEnabled:false,curveSegments:24});pdg.rotateX(Math.PI/2);
+  padG.add(new THREE.Mesh(pdg,rubber));part(padG,26);
+
+  // lid piece above the pad
+  var lidG=new THREE.Group();lidG.position.set(0,topC+PAD+GAP,0);lidG.rotation.x=T;
+  var lidM=new THREE.Mesh(new THREE.BoxGeometry(70,LID_T,64),lidMat);lidM.position.y=LID_T/2;lidG.add(lidM);
+  part(lidG,40);
+
+  // screw from below: head under the base, shank up into the post
+  var sg=new THREE.Group();sg.position.set(0,0,-11);
+  var head=new THREE.Mesh(new THREE.CylinderGeometry(3,3,1.7,24),chrome);head.position.y=-BASE_T-.85;sg.add(head);
+  var shank=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.5,12,16),chrome);shank.position.y=-BASE_T+6;sg.add(shank);
+  part(sg,-14);
+
+  var lidB=document.getElementById('lidB');
+  lidB.addEventListener('click',function(){var on=lidB.getAttribute('aria-pressed')!=='true';lidB.setAttribute('aria-pressed',on?'true':'false');lidG.visible=on;});
+  var ex=document.getElementById('ex'),exOut=document.getElementById('exOut');
+  function setEx(v){exOut.textContent=v+' mm';parts.forEach(function(p){p.o.position.y=p.y0+p.dy*v/40;});}
+  ex.addEventListener('input',function(){setEx(+ex.value);});
+  var spinB=document.getElementById('spin');
+  spinB.addEventListener('click',function(){var on=spinB.getAttribute('aria-pressed')!=='true';spinB.setAttribute('aria-pressed',on?'true':'false');controls.autoRotate=on;controls.autoRotateSpeed=1.6;});
+
+  camera.position.set(-85,62,100);
+  function resize(){var w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+  if(window.ResizeObserver)new ResizeObserver(resize).observe(stage);window.addEventListener('resize',resize);resize();
+  (function loop(){controls.update();renderer.render(scene,camera);requestAnimationFrame(loop);})();
+})();
+</script>
+</body>
+</html>
