@@ -42,6 +42,21 @@ Two printed posts stand on the base between the stomp switches (x = 140 and 210)
 A self-tapping screw (3 mm, about 12 mm long) from underneath goes into a 2.5 mm pilot hole about 10 mm deep at the rear
 end. A 4 mm peg at the front end sits in the second hole so the post cannot twist. See `pages/SupportPost3D.html`.
 
+## Screen mount (printed, PETG)
+
+Parts in `printed/`, built by `cad/build_screen_mount.py`. See `pages/ScreenMount3D.html` for a pull-apart view.
+
+- **Bezel** (1 off, about 246 x 86 mm, so it needs a 256 mm bed): flat 2.5 mm flange on the steel (8 mm lip at the ends, 4 mm on the long sides),
+  body through the 230 x 78 cut-out, 193 x 62 window chamfered to 200 x 69. Pockets: touch glass 2.5 mm below the steel, board behind it.
+  Four 2.5 mm pilot holes in the end-wall ledges take the corner screws. Print rim down; no supports apart from the window chamfer.
+- **Retainer** (2 off, identical; the second end is the same part turned 180 degrees about the vertical): a Z shape. A 16.5 x 74 bar
+  behind the board, an arm up beside the bezel wall and a 10 mm hook under the steel. Print standing on the 74 mm end so every layer is the full Z.
+- **Fixings**: four M3 self-tapping screws, about 12 mm, up through the retainer bar and the board's Ø3.2 holes into the bezel ledges.
+- **Stack** (down from the top of the steel): foam gasket 2.0 to 2.5, glass to 4.05, LCD to 8.9, board to 10.5. The hook sits 0.2 mm under the steel,
+  the arm is 0.6 mm clear of the bezel wall. These are the figures to tune on a first print.
+- No underside fillet on the flange: it would hit the sharp edge of the steel cut-out.
+- Still estimated: glass-to-board thickness, flex tail route (needs a slot in one bezel end wall), what sits behind the board at the header end.
+
 ## Open items
 
 - Jack hole sizes are placeholders: measure the real jacks and the DC socket.
@@ -56,4 +71,5 @@ end. A 4 mm peg at the front end sits in the second hole so the post cannot twis
 pip install cadquery matplotlib
 mkdir out && python3 cad/build_case.py out
 python3 cad/drawing.py out
+python3 cad/build_screen_mount.py out
 ```

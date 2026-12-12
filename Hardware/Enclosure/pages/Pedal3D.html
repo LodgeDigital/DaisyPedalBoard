@@ -65,8 +65,8 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
   </div>
   <div class="notes">
     <div><h2>Case</h2><p>Base sheet (1 mm) with the two side walls, and a wrap sheet (1.5 mm) for the front, sloped top and rear. Rear height 65 mm, front 35 mm, both including 5 mm feet.</p></div>
-    <div><h2>Panel</h2><p>Five switches at 70 mm pitch, preset switch left of the screen, jog wheel on the right. The screen sits in a printed frame, 5 mm below the panel with a 3 mm rim. The switches are drawn from measurements of the real ones, clamped between two nuts at a middle height: plunger top about 17 mm above the panel.</p></div>
-    <div><h2>Inside</h2><p>Lift the top to see the switch bodies, the display board under the frame, the rear jacks and a placeholder PCB with the Daisy Seed. Two orange printed posts stand on the base between the stomp switches and carry the top, with a foam pad on top; they work at any switch height. Switch body width and length and the lug length are still estimates. Wiring is not drawn yet. Use Show fasteners and See-through case to follow the screws, and Underside to see the base and feet.</p></div>
+    <div><h2>Panel</h2><p>Five switches at 70 mm pitch, preset switch left of the screen, jog wheel on the right. The screen sits in a printed bezel: a 2.5 mm flange on the steel, the glass 2.5 mm below the sheet, and two Z-shaped printed retainers underneath that hook under the steel so nothing can lift out or push through. The switches are drawn from measurements of the real ones, clamped between two nuts at a middle height: plunger top about 17 mm above the panel.</p></div>
+    <div><h2>Inside</h2><p>Lift the top to see the switch bodies, the display board in its bezel with the two retainers, the rear jacks and a placeholder PCB with the Daisy Seed. Two orange printed posts stand on the base between the stomp switches and carry the top, with a foam pad on top; they work at any switch height. Switch body width and length and the lug length are still estimates. Wiring is not drawn yet. Use Show fasteners and See-through case to follow the screws, and Underside to see the base and feet.</p></div>
   </div>
 </div>
 
@@ -293,7 +293,16 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
       for(var k=0;k<4;k++){var k2=(k+1)%4;idx.push(a+k,a+k2,b+k2, a+k,b+k2,b+k);}}
     var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();return g;
   }
-  add(top,loft([loop(238,86,0),loop(226,74,3),loop(201,70,3),loop(201,70,-5),loop(207,76,-5),loop(207,76,0)]),plastic,0,0,0);
+  // screen: printed bezel, foam, touch glass, display module, two Z-shaped retainers (all relative to the cut-out centre; y up from the top of the steel)
+  var sg=new THREE.Group();sg.position.set(scr.x,0,sOf(scr.z));top.add(sg);
+  function lp(hx,hz,y){return [[-hx,y,-hz],[hx,y,-hz],[hx,y,hz],[-hx,y,hz]];}
+  function strips(pairs){var pos=[];pairs.forEach(function(q){var A=q[0],B=q[1];for(var i=0;i<4;i++){var j=(i+1)%4;
+    pos.push(A[i][0],A[i][1],A[i][2],A[j][0],A[j][1],A[j][2],B[j][0],B[j][1],B[j][2], A[i][0],A[i][1],A[i][2],B[j][0],B[j][1],B[j][2],B[i][0],B[i][1],B[i][2]);}});
+    var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();return g;}
+  add(sg,strips([
+    [lp(123,43,0),lp(123,43,1.7)],[lp(123,43,1.7),lp(122.2,42.2,2.5)],[lp(122.2,42.2,2.5),lp(100,34.5,2.5)],[lp(100,34.5,2.5),lp(96.5,31,0)],
+    [lp(96.5,31,0),lp(96.5,31,-2)],[lp(96.5,31,-2),lp(105.3,35.3,-2)],[lp(105.3,35.3,-2),lp(105.3,35.3,-8.9)],[lp(105.3,35.3,-8.9),lp(111.2,36.2,-8.9)],
+    [lp(111.2,36.2,-8.9),lp(111.2,36.2,-10.5)],[lp(111.2,36.2,-10.5),lp(114.8,38.8,-10.5)],[lp(114.8,38.8,-10.5),lp(114.8,38.8,0)],[lp(114.8,38.8,0),lp(123,43,0)]]),plastic,0,0,0);
 
   // display: glass with UI, board beneath
   var cv=document.createElement('canvas');cv.width=1280;cv.height=400;
@@ -311,13 +320,32 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
     }
   })();
   var tex=new THREE.CanvasTexture(cv);tex.anisotropy=4;
-  var scrMesh=new THREE.Mesh(new THREE.PlaneGeometry(191,60),new THREE.MeshBasicMaterial({map:tex}));
-  scrMesh.rotation.x=-Math.PI/2;scrMesh.position.set(scr.x,-4.6,sOf(scr.z));top.add(scrMesh);
-  add(top,new THREE.BoxGeometry(200,2,69),black,scr.x,-5.7,sOf(scr.z));
-  add(top,new THREE.BoxGeometry(221.8,1.6,71.8),pcbMat,scr.x,-8.4,sOf(scr.z));
-  [[-107.9,-35.9],[107.9,-35.9],[-107.9,35.9],[107.9,35.9]].forEach(function(p){
-    fast('disp',top,new THREE.CylinderGeometry(2.4,2.4,1,16),scr.x+p[0]*.97,-7.1,sOf(scr.z)+p[1]*.97);
-    add(top,new THREE.CylinderGeometry(2.4,2.4,4,12),chrome,scr.x+p[0]*.97,-9.6-1.5,sOf(scr.z)+p[1]*.97);
+  var scrMesh=new THREE.Mesh(new THREE.PlaneGeometry(190.08,59.4),new THREE.MeshBasicMaterial({map:tex}));
+  scrMesh.rotation.x=-Math.PI/2;scrMesh.position.set(0,-4.06,0);sg.add(scrMesh);
+  // touch glass 210 x 70 x 1.55 with black border, foam gasket, LCD, board
+  add(sg,new THREE.BoxGeometry(210,1.55,70),new THREE.MeshStandardMaterial({color:0x0d1013,transparent:true,opacity:.28,roughness:.1,metalness:.2}),0,-3.275,0);
+  function ringGeo(ox,oz,ix,iz,dep,y0){var sh=new THREE.Shape();sh.moveTo(-ox,-oz);sh.lineTo(ox,-oz);sh.lineTo(ox,oz);sh.lineTo(-ox,oz);sh.closePath();
+    var h=new THREE.Path();h.moveTo(-ix,-iz);h.lineTo(-ix,iz);h.lineTo(ix,iz);h.lineTo(ix,-iz);h.closePath();sh.holes.push(h);
+    var g=new THREE.ExtrudeGeometry(sh,{depth:dep,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,y0,0);return g;}
+  add(sg,ringGeo(105,35,95.14,29.8,.06,-2.56),black,0,0,0);
+  add(sg,ringGeo(104.5,34.8,98,32,.5,-2.5),rubber,0,0,0);
+  add(sg,new THREE.BoxGeometry(205.78,4.85,67.8),mat(0x55585d,.5,.4),0,-6.475,0);
+  (function(){var sh=new THREE.Shape();sh.moveTo(-110.9,-35.9);sh.lineTo(110.9,-35.9);sh.lineTo(110.9,35.9);sh.lineTo(-110.9,35.9);sh.closePath();
+    [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(function(c){var h=new THREE.Path();h.absarc(c[0]*107.9,c[1]*32.9,1.6,0,Math.PI*2,true);sh.holes.push(h);});
+    var g=new THREE.ExtrudeGeometry(sh,{depth:1.6,bevelEnabled:false,curveSegments:16});g.rotateX(-Math.PI/2);g.translate(0,-10.5,0);add(sg,g,pcbMat,0,0,0);})();
+  var bk=mat(0x2b2d31,.5,.1);
+  add(sg,new THREE.BoxGeometry(30,3,14),bk,-60,-12,-8);add(sg,new THREE.BoxGeometry(22,2.5,12),bk,10,-11.75,12);
+  add(sg,new THREE.BoxGeometry(50.8,4.5,5.08),mat(0x1a1a1a,.6,.1),-70,-12.75,24);
+  // two identical Z-shaped printed retainers: bar behind the board, arm beside the bezel wall, 10 mm hook under the steel
+  var ret=mat(0x6d737d,.6,.05);
+  [-1,1].forEach(function(sx){
+    add(sg,new THREE.BoxGeometry(16.5,2.5,74),ret,sx*110.15,-11.75,0);
+    add(sg,new THREE.BoxGeometry(3,11.3,74),ret,sx*116.9,-7.35,0);
+    add(sg,new THREE.BoxGeometry(10,3,74),ret,sx*120.4,-3.2,0);
+    [-1,1].forEach(function(sz){
+      fast('disp',sg,new THREE.CylinderGeometry(1.5,1.5,14.4,12),sx*107.9,-8.9+5.5-14.4/2,sz*32.9);
+      fast('disp',sg,new THREE.CylinderGeometry(3,3,1.8,20),sx*107.9,-13.9,sz*32.9);
+    });
   });
 
   // ---------- views ----------

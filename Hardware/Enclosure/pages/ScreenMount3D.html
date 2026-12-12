@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Screen and mount 3D model</title>
+<meta name="claude:search" content="Interactive 3D model of the pedal touchscreen mount: a patch of the sloped steel top sheet with the screen cut-out, the printed bezel, the 7.84 inch display module with touch glass, foam gasket and rear clamp pads. Rotate, zoom, explode and tilt.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f4f4f2;--fg:#1c1d1f;--muted:#6a6d72;--card:#fff;--line:#d9d9d4;--accent:#e8700a}
+@media (prefers-color-scheme:dark){:root{--bg:#17181a;--fg:#ececea;--muted:#9a9da3;--card:#202225;--line:#34363a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+header{padding:14px 16px 4px}
+h1{font-size:18px;margin:0 0 2px}
+header p{margin:0;color:var(--muted);font-size:13px}
+#stage{position:relative;height:min(60vh,540px);margin:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+#stage canvas{display:block;width:100%;height:100%}
+.fail{padding:24px;color:var(--muted)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 12px;padding:5px 0}
+.bar label{font-size:13px;display:flex;gap:8px;align-items:center;flex:1 1 240px}
+.bar input[type=range]{flex:1;min-width:120px;accent-color:var(--accent)}
+.bar output{width:44px;color:var(--muted);font-variant-numeric:tabular-nums}
+.chk{display:flex;flex-wrap:wrap;gap:6px 12px;margin:0 12px;padding:2px 0 6px}
+.chk label{font-size:13px;display:flex;gap:5px;align-items:center;cursor:pointer}
+.chk i{width:11px;height:11px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.3)}
+button,select{font:inherit;font-size:13px;padding:5px 10px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:8px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.notes{margin:4px 12px 20px;font-size:13px;color:var(--muted)}
+.notes b{color:var(--fg)}
+.notes ul{margin:4px 0 0;padding-left:18px}
+</style>
+</head>
+<body>
+<header><h1>Screen and mount</h1><p>Part of the sloped top sheet, the printed bezel and the display module. Drag to rotate, scroll or pinch to zoom.</p></header>
+<div id="stage"></div>
+<div class="bar">
+  <label>Pull apart <input id="ex" type="range" min="0" max="100" value="0"><output id="exo">0%</output></label>
+  <label>Bezel see-through <input id="xr" type="range" min="0" max="100" value="0"><output id="xro">0%</output></label>
+</div>
+<div class="bar">
+  <button id="tilt" aria-pressed="false">Tilt to case slope</button>
+  <button id="sec" aria-pressed="false">Cut away front half</button>
+  <button id="spin" aria-pressed="false">Turntable</button>
+  <button id="v1">Top</button><button id="v2">End section</button><button id="v3">Back</button>
+</div>
+<div class="chk" id="chk"></div>
+<div class="notes"><b>Stack, measured down from the top of the steel (mm):</b>
+<ul>
+<li>Bezel rim stands 2.5 above the steel, flat 2.5 mm flange lies on it (8 mm lip at the ends, 4 mm on the long sides), body passes through the 230 x 78 cut-out.</li>
+<li>Foam gasket 0.5 (2.0 to 2.5), touch glass 2.5 to 4.05, LCD to 8.9, board 8.9 to 10.5.</li>
+<li>Two L-shaped printed retainers, one per end: a bar behind the board, an arm up beside the bezel wall, and a 10 mm hook under the steel. The bezel flange is on top of the steel and the hook underneath, so the steel is sandwiched and nothing can lift out. Print each standing up so every layer is the full L profile.</li>
+<li>Four M3 self-tappers go up from behind through the bars and the board's Ø3.2 holes into the bezel's end walls (about 6 mm of plastic to bite into).</li>
+<li>Estimated, not yet measured on the real screen: glass-to-board thickness, the flex tail route (needs a slot in one end wall), and what sits behind the board at the header end.</li>
+</ul></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+var stage=document.getElementById('stage');
+if(!window.THREE||!THREE.OrbitControls){stage.innerHTML='<div class="fail">The 3D viewer could not load its library.</div>';return;}
+var scene=new THREE.Scene();
+var renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});}catch(e){stage.innerHTML='<div class="fail">WebGL is not available here.</div>';return;}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+stage.appendChild(renderer.domElement);
+var camera=new THREE.PerspectiveCamera(35,1,1,3000);
+var controls=new THREE.OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x778899,.85));
+var dl=new THREE.DirectionalLight(0xffffff,.8);dl.position.set(150,300,200);scene.add(dl);
+var dl2=new THREE.DirectionalLight(0xffffff,.3);dl2.position.set(-200,-150,-100);scene.add(dl2);
+
+/* coordinates: x across, y up (normal to the steel, top of steel = 0), z towards the player */
+var root=new THREE.Group();scene.add(root);
+var parts={};
+function mat(c,o){o=o||{};return new THREE.MeshStandardMaterial({color:c,roughness:o.r==null?.6:o.r,metalness:o.m||0,side:o.side||THREE.FrontSide,transparent:!!o.t,opacity:o.o==null?1:o.o});}
+function addPart(name,label,color,exFactor){
+  var g=new THREE.Group();g.userData={ex:exFactor};root.add(g);parts[name]={g:g,label:label,color:color};return g;}
+function box(w,h,d,m,x,y,z){var mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);mesh.position.set(x,y,z);return mesh;}
+function edges(mesh,c){var e=new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry,30),new THREE.LineBasicMaterial({color:c||0x000000,transparent:true,opacity:.35}));mesh.add(e);return mesh;}
+
+/* ---- steel patch ---- */
+var steelG=addPart('steel','Steel top sheet (1.5 mm)',0x8e99a6,0);
+(function(){
+  var W=350,D=100,s=new THREE.Shape();
+  s.moveTo(-W/2,-D/2);s.lineTo(W/2,-D/2);s.lineTo(W/2,D/2);s.lineTo(-W/2,D/2);s.closePath();
+  var h=new THREE.Path();h.moveTo(-115,-39);h.lineTo(-115,39);h.lineTo(115,39);h.lineTo(115,-39);h.closePath();s.holes.push(h);
+  [[-145,6.25],[147,3.75]].forEach(function(c){var p=new THREE.Path();p.absarc(c[0],0,c[1],0,Math.PI*2,true);s.holes.push(p);});
+  var g=new THREE.ExtrudeGeometry(s,{depth:1.5,bevelEnabled:false,curveSegments:32});
+  g.rotateX(-Math.PI/2);g.translate(0,-1.5,0);
+  var m=new THREE.Mesh(g,mat(0x8e99a6,{m:.5,r:.45}));edges(m);steelG.add(m);
+  /* rear fold */
+  var f=box(W,22,1.5,mat(0x8e99a6,{m:.5,r:.45}),0,-1.5-11+1.5,-D/2+.75);steelG.add(edges(f));
+  /* note blocks for neighbours */
+  var cyl=new THREE.Mesh(new THREE.CylinderGeometry(6,6,10,32),mat(0xb8bcc2,{m:.7,r:.3}));cyl.position.set(-145,5-1.5+1.5,0);
+  steelG.add(cyl);
+  var knob=new THREE.Mesh(new THREE.CylinderGeometry(15,15,14,40),mat(0x2b2d31));knob.position.set(147,7+3,0);knob.visible=false;
+})();
+
+/* ---- helper for rectangular ring strips ---- */
+function loop(hx,hz,y){return [[-hx,y,-hz],[hx,y,-hz],[hx,y,hz],[-hx,y,hz]];}
+function strips(pairs){
+  var pos=[];
+  pairs.forEach(function(p){var a=p[0],b=p[1];
+    for(var i=0;i<4;i++){var j=(i+1)%4;
+      var A=a[i],B=a[j],C=b[j],D=b[i];
+      pos.push(A[0],A[1],A[2],B[0],B[1],B[2],C[0],C[1],C[2], A[0],A[1],A[2],C[0],C[1],C[2],D[0],D[1],D[2]);}});
+  var g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();return g;}
+
+/* ---- bezel ---- */
+var bezG=addPart('bezel','Printed bezel',0xe8700a,1);
+var bezMat=mat(0xe8700a,{side:THREE.DoubleSide,t:true,o:1,r:.7});
+var bezelPairs=[
+ [loop(123,43,0),loop(123,43,1.7)],
+ [loop(123,43,1.7),loop(122.2,42.2,2.5)],
+ [loop(122.2,42.2,2.5),loop(100,34.5,2.5)],
+ [loop(100,34.5,2.5),loop(96.5,31,0)],
+ [loop(96.5,31,0),loop(96.5,31,-2)],
+ [loop(96.5,31,-2),loop(105.3,35.3,-2)],
+ [loop(105.3,35.3,-2),loop(105.3,35.3,-8.9)],
+ [loop(105.3,35.3,-8.9),loop(111.2,36.2,-8.9)],
+ [loop(111.2,36.2,-8.9),loop(111.2,36.2,-10.5)],
+ [loop(111.2,36.2,-10.5),loop(114.8,38.8,-10.5)],
+ [loop(114.8,38.8,-10.5),loop(114.8,38.8,0)],
+ [loop(114.8,38.8,0),loop(123,43,0)]
+];
+var bezMesh=new THREE.Mesh(strips(bezelPairs),bezMat);bezG.add(bezMesh);
+/* pilot-hole marks in the ledges */
+[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(c){
+  var d=new THREE.Mesh(new THREE.CylinderGeometry(1.25,1.25,6,16),mat(0x3a1a02));d.position.set(c[0]*107.9,-8.9+3,c[1]*32.9);d.userData.pilot=1;bezG.add(d);});
+
+/* ---- foam gasket ---- */
+var foamG=addPart('foam','Foam gasket 0.5 mm',0x2a2a2a,1);
+(function(){var s=new THREE.Shape();s.moveTo(-104.5,-34.8);s.lineTo(104.5,-34.8);s.lineTo(104.5,34.8);s.lineTo(-104.5,34.8);s.closePath();
+ var h=new THREE.Path();h.moveTo(-98,-32);h.lineTo(-98,32);h.lineTo(98,32);h.lineTo(98,-32);h.closePath();s.holes.push(h);
+ var g=new THREE.ExtrudeGeometry(s,{depth:.5,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,-2.5,0);
+ foamG.add(new THREE.Mesh(g,mat(0x2a2a2a,{r:1})));})();
+
+/* ---- module ---- */
+var modG=addPart('module','Display module (touch glass, LCD, board)',0x2f8a4a,-.6);
+/* glass */
+modG.add(box(210,1.55,70,mat(0x0d1013,{t:true,o:.28,r:.1,m:.2}),0,-2.5-.775,0));
+(function(){var s=new THREE.Shape();s.moveTo(-105,-35);s.lineTo(105,-35);s.lineTo(105,35);s.lineTo(-105,35);s.closePath();
+ var h=new THREE.Path();h.moveTo(-95.14,-29.8);h.lineTo(-95.14,29.8);h.lineTo(95.14,29.8);h.lineTo(95.14,-29.8);h.closePath();s.holes.push(h);
+ var g=new THREE.ExtrudeGeometry(s,{depth:.06,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,-2.56,0);
+ modG.add(new THREE.Mesh(g,mat(0x050505,{r:.3})));})();
+/* LCD */
+modG.add(edges(box(205.78,4.85,67.8,mat(0x55585d,{m:.4,r:.5}),0,-4.05-2.425,0)));
+(function(){
+  var c=document.createElement('canvas');c.width=1280;c.height=400;var x=c.getContext('2d');
+  x.fillStyle='#0b0d12';x.fillRect(0,0,1280,400);
+  var names=['COMP','DRIVE','CHORUS','DELAY','REVERB'],cols=['#e8700a','#d6336c','#1c9a8a','#4c6ef5','#7048e8'];
+  for(var i=0;i<5;i++){var X=10+i*254;x.fillStyle='#171a22';x.fillRect(X,12,244,376);
+    x.fillStyle=cols[i];x.fillRect(X,12,244,8);
+    x.fillStyle='#e6e6e6';x.font='bold 34px sans-serif';x.textAlign='center';x.fillText(names[i],X+122,70);
+    x.strokeStyle='#2a2e3a';x.lineWidth=14;
+    for(var k=0;k<3;k++){var cx=X+122,cy=160+k*72;x.beginPath();x.moveTo(X+30,cy);x.lineTo(X+214,cy);x.stroke();
+      x.strokeStyle=cols[i];x.beginPath();x.moveTo(X+30,cy);x.lineTo(X+30+(60+k*50+i*9)%150,cy);x.stroke();x.strokeStyle='#2a2e3a';}
+    x.fillStyle=i==1||i==3?cols[i]:'#2a2e3a';x.beginPath();x.arc(X+122,360,9,0,7);x.fill();}
+  var t=new THREE.CanvasTexture(c);t.anisotropy=4;
+  var p=new THREE.Mesh(new THREE.PlaneGeometry(190.08,59.4),new THREE.MeshBasicMaterial({map:t}));
+  p.rotation.x=-Math.PI/2;p.position.y=-4.06;modG.add(p);})();
+/* board */
+(function(){var s=new THREE.Shape();var w=110.9,d=35.9;s.moveTo(-w,-d);s.lineTo(w,-d);s.lineTo(w,d);s.lineTo(-w,d);s.closePath();
+ [[-1,-1],[1,-1],[1,1],[-1,1]].forEach(function(c){var p=new THREE.Path();p.absarc(c[0]*107.9,c[1]*32.9,1.6,0,Math.PI*2,true);s.holes.push(p);});
+ var g=new THREE.ExtrudeGeometry(s,{depth:1.6,bevelEnabled:false,curveSegments:16});g.rotateX(-Math.PI/2);g.translate(0,-10.5,0);
+ modG.add(new THREE.Mesh(g,mat(0x1f6b3a,{r:.5})));})();
+/* parts behind board (rough) */
+var back=mat(0x2b2d31,{r:.5});
+modG.add(box(30,3,14,back,-60,-10.5-1.5,-8));
+modG.add(box(22,2.5,12,back,10,-10.5-1.25,12));
+modG.add(box(18,2,9,back,70,-10.5-1,-12));
+var hdr=box(50.8,4.5,5.08,mat(0x1a1a1a),-70,-10.5-2.25,24);modG.add(hdr);
+var hdr2=box(14,2.5,10,mat(0xb89b3c,{m:.6}),95,-10.5-1.25,0);modG.add(hdr2);
+/* flex tail */
+(function(){var pts=[new THREE.Vector3(-105,-3.3,6),new THREE.Vector3(-112,-3.3,6),new THREE.Vector3(-117,-5,6),new THREE.Vector3(-117,-14,6),new THREE.Vector3(-110,-16,6),new THREE.Vector3(-80,-16,6)];
+ var curve=new THREE.CatmullRomCurve3(pts);var shape=[];
+ var tube=new THREE.Mesh(new THREE.TubeGeometry(curve,40,.5,4,false),mat(0xc9852b,{r:.5}));
+ tube.scale.set(1,1,1);modG.add(tube);
+ var band=new THREE.Mesh(new THREE.BoxGeometry(.2,.2,.2),mat(0xc9852b));})();
+
+/* ---- clamp parts + screws ---- */
+var padG=addPart('clamp','Rear retainers (bar, arm, hook)',0xe8700a,-1.7);
+var scG=addPart('screws','M3 self-tapping screws',0xcfd3d8,-2.6);
+var padMat=mat(0xe8700a,{r:.7});
+var padObjs={pads:[],bars:[]};
+[[-1,-1],[1,-1],[1,1],[-1,1]].forEach(function(c){
+  var m=edges(box(14,2.5,14,padMat,c[0]*107.9,-10.5-1.25,c[1]*32.9));padG.add(m);padObjs.pads.push(m);m.visible=false;
+  var sc=new THREE.Group();
+  var sh=new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.5,10.5,16),mat(0xb8bcc2,{m:.8,r:.35}));sh.position.y=-8.9+3.0-10.5/2+2.7;
+  /* shaft from y=-8.9+5.5(tip) down to head under pad */
+  var top=-8.9+5.5, bot=-13.0; sh.scale.y=(top-bot)/10.5; sh.position.y=(top+bot)/2;
+  var hd=new THREE.Mesh(new THREE.CylinderGeometry(3,3,1.8,20),mat(0xb8bcc2,{m:.8,r:.35}));hd.position.y=-13.9;
+  sc.add(sh);sc.add(hd);sc.position.set(c[0]*107.9,0,c[1]*32.9);scG.add(sc);});
+[-1,1].forEach(function(sx){var g=new THREE.Group();
+  /* bar behind the board, vertical arm outside the bezel wall, hook under the steel */
+  g.add(edges(box(16.5,2.5,74,padMat,sx*110.15,-11.75,0)));
+  g.add(edges(box(3,11.3,74,padMat,sx*116.9,-7.35,0)));
+  g.add(edges(box(10,3,74,padMat,sx*120.4,-3.2,0)));
+  padG.add(g);padObjs.bars.push(g);});
+
+/* ---- controls and layout ---- */
+var order=['bezel','foam','steel','module','clamp','screws'];
+var chk=document.getElementById('chk');
+order.forEach(function(k){var p=parts[k];var l=document.createElement('label');
+  var cb=document.createElement('input');cb.type='checkbox';cb.checked=true;cb.onchange=function(){p.g.visible=cb.checked;};
+  var sw=document.createElement('i');sw.style.background='#'+('000000'+p.color.toString(16)).slice(-6);
+  l.appendChild(cb);l.appendChild(sw);l.appendChild(document.createTextNode(p.label));chk.appendChild(l);});
+
+var ex=document.getElementById('ex'),exo=document.getElementById('exo');
+var xr=document.getElementById('xr'),xro=document.getElementById('xro');
+function applyEx(){var k=ex.value/100;exo.textContent=ex.value+'%';
+  order.forEach(function(n){var p=parts[n];p.g.position.y=(p.g.userData.ex||0)*k*60;});}
+function applyXr(){var v=xr.value/100;xro.textContent=xr.value+'%';bezMat.opacity=1-.85*v;bezMat.depthWrite=v<.02;bezMat.needsUpdate=true;}
+ex.oninput=applyEx;xr.oninput=applyXr;applyEx();applyXr();
+
+var tilt=document.getElementById('tilt'),theta=Math.atan(30/160);
+tilt.onclick=function(){var on=tilt.getAttribute('aria-pressed')!=='true';tilt.setAttribute('aria-pressed',on);root.rotation.x=on?theta:0;};
+var secBtn=document.getElementById('sec');
+renderer.localClippingEnabled=true;
+var plane=new THREE.Plane(new THREE.Vector3(0,0,-1),0);
+secBtn.onclick=function(){var on=secBtn.getAttribute('aria-pressed')!=='true';secBtn.setAttribute('aria-pressed',on);
+  root.traverse(function(o){if(o.material){var ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(function(m){m.clippingPlanes=on?[plane]:[];m.side=on?THREE.DoubleSide:m.side;m.needsUpdate=true;});}});};
+var spin=document.getElementById('spin');
+spin.onclick=function(){var on=spin.getAttribute('aria-pressed')!=='true';spin.setAttribute('aria-pressed',on);controls.autoRotate=on;controls.autoRotateSpeed=1.2;};
+function view(px,py,pz,tx,ty,tz){camera.position.set(px,py,pz);controls.target.set(tx||0,ty||0,tz||0);controls.update();}
+function home(){view(190,190,300,0,-5,0);}
+document.getElementById('v1').onclick=function(){view(0,420,1,0,0,0);};
+document.getElementById('v2').onclick=function(){secBtn.getAttribute('aria-pressed')!=='true'&&secBtn.click();view(330,40,10,0,-5,0);};
+document.getElementById('v3').onclick=function(){view(0,-380,1,0,0,0);};
+home();
+
+function size(){var w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+window.addEventListener('resize',size);size();
+(function loop(){requestAnimationFrame(loop);controls.update();renderer.render(scene,camera);})();
+})();
+</script>
+</body>
+</html>
