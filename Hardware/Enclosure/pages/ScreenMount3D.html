@@ -85,16 +85,16 @@ var steelG=addPart('steel','Steel top sheet (1.5 mm)',0x8e99a6,0);
   var W=350,D=100,s=new THREE.Shape();
   s.moveTo(-W/2,-D/2);s.lineTo(W/2,-D/2);s.lineTo(W/2,D/2);s.lineTo(-W/2,D/2);s.closePath();
   var h=new THREE.Path();h.moveTo(-115,-39);h.lineTo(-115,39);h.lineTo(115,39);h.lineTo(115,-39);h.closePath();s.holes.push(h);
-  [[-145,6.25],[147,3.75]].forEach(function(c){var p=new THREE.Path();p.absarc(c[0],0,c[1],0,Math.PI*2,true);s.holes.push(p);});
+  [[-149,6.25],[149,3.75]].forEach(function(c){var p=new THREE.Path();p.absarc(c[0],0,c[1],0,Math.PI*2,true);s.holes.push(p);});
   var g=new THREE.ExtrudeGeometry(s,{depth:1.5,bevelEnabled:false,curveSegments:32});
   g.rotateX(-Math.PI/2);g.translate(0,-1.5,0);
   var m=new THREE.Mesh(g,mat(0x8e99a6,{m:.5,r:.45}));edges(m);steelG.add(m);
   /* rear fold */
   var f=box(W,22,1.5,mat(0x8e99a6,{m:.5,r:.45}),0,-1.5-11+1.5,-D/2+.75);steelG.add(edges(f));
   /* note blocks for neighbours */
-  var cyl=new THREE.Mesh(new THREE.CylinderGeometry(6,6,10,32),mat(0xb8bcc2,{m:.7,r:.3}));cyl.position.set(-145,5-1.5+1.5,0);
+  var cyl=new THREE.Mesh(new THREE.CylinderGeometry(6,6,10,32),mat(0xb8bcc2,{m:.7,r:.3}));cyl.position.set(-149,5-1.5+1.5,0);
   steelG.add(cyl);
-  var knob=new THREE.Mesh(new THREE.CylinderGeometry(15,15,14,40),mat(0x2b2d31));knob.position.set(147,7+3,0);knob.visible=false;
+  var knob=new THREE.Mesh(new THREE.CylinderGeometry(15,15,14,40),mat(0x2b2d31));knob.position.set(149,7+3,0);knob.visible=false;
 })();
 
 /* ---- helper for rectangular ring strips ---- */

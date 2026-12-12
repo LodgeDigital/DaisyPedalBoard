@@ -30,8 +30,8 @@ Origin at the rear left of the base. x is across, y is from the rear.
 **Sheet 2, wrap**
 - Flange holes: Ø2.5 (M3 tap drill, tapped or clinch nut) at the same six x, y positions
 - Stomp switches: Ø12.5 at x = 35, 105, 175, 245, 315, 122 mm down the slope
-- Preset switch: Ø12.5 at x = 30, 50 mm down the slope
-- Jog wheel: Ø7.5 at x = 322, 50 mm down the slope (centred between the screen-frame edge at x = 294 and the case edge, level with the preset switch)
+- Preset switch: Ø12.5 at x = 26, 50 mm down the slope (centred between the case edge and the bezel flange edge at x = 52)
+- Jog wheel: Ø7.5 at x = 324, 50 mm down the slope (centred between the bezel flange edge at x = 298 and the case edge, level with the preset switch)
 - Screen cut-out: 230 x 78 centred at x = 175, 50 mm down the slope
 - Rear wall, 30 mm above the lower fold: IN x = 40, OUT x = 80, expression x = 200 (all Ø11.4, placeholder), USB-C panel cable x = 250 (Ø15), DC socket x = 300 (9.4 x 11.8 cut-out plus two Ø2.5 holes)
 
@@ -40,7 +40,7 @@ Origin at the rear left of the base. x is across, y is from the rear.
 Two printed posts stand on the base between the stomp switches (x = 140 and 210) and carry the underside of the top through a
 2.5 mm foam pad. Each is a slot shape, 34 mm front to back by 16 mm wide, with its top cut to the lid slope (about 10.6 degrees).
 A self-tapping screw (3 mm, about 12 mm long) from underneath goes into a 2.5 mm pilot hole about 10 mm deep at the rear
-end. A 4 mm peg at the front end sits in the second hole so the post cannot twist. See `pages/SupportPost3D.html`.
+end. A 4 mm peg at the front end sits in the second hole so the post cannot twist. See `pages/SupportPost3D.html`. Print file: `printed/Support_post_print.stl` (print 2; built by `cad/build_support_post.py`), printed with the sloped top flat on the bed so the lid angle is as accurate as the bed face.
 
 ## Screen mount (printed, PETG)
 
@@ -57,6 +57,15 @@ Parts in `printed/`, built by `cad/build_screen_mount.py`. See `pages/ScreenMoun
 - No underside fillet on the flange: it would hit the sharp edge of the steel cut-out.
 - Still estimated: glass-to-board thickness, flex tail route (needs a slot in one bezel end wall), what sits behind the board at the header end.
 
+## Test-fit print of the whole case
+
+`cad/build_test_print.py` splits both sheets at X = 122 mm (clear of all holes) into four pieces for a 256 mm bed (Bambu P1 or X1),
+in `printed/test_enclosure/`. The wrap pieces are turned so the sloped top lies flat on the bed, outer face down. The plastic stands in for the
+steel at its real thickness (1 mm and 1.5 mm), so it is floppy but tests fit. Seven glue-on lap tabs (2 mm thick, 12 mm wide, 6 mm either side of the cut)
+sit on the inside faces: three on the base plate, two on the underside of the front band of the top, one on the rear wall and one on the front wall. Each tab is
+printed on one half and overhangs the other, alternating, so the halves register when glued. The tabs are for the printed test only; they are not in the steel files.
+Supports are needed under the flanges and under the tab overhangs.
+
 ## Open items
 
 - Jack hole sizes are placeholders: measure the real jacks and the DC socket.
@@ -72,4 +81,6 @@ pip install cadquery matplotlib
 mkdir out && python3 cad/build_case.py out
 python3 cad/drawing.py out
 python3 cad/build_screen_mount.py out
+python3 cad/build_test_print.py step out
+python3 cad/build_support_post.py out
 ```
