@@ -216,7 +216,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
   panelShape.moveTo(0,0);panelShape.lineTo(W,0);panelShape.lineTo(W,-L);panelShape.lineTo(0,-L);panelShape.lineTo(0,0);
   function circleHole(x,z,r){var h=new THREE.Path();h.absarc(x,-sOf(z),r,0,Math.PI*2,true);panelShape.holes.push(h);}
   sw.forEach(function(x){circleHole(x,swZ,6.25);circleHole(x,ledZ,2.6);});
-  circleHole(30,49,6.25);circleHole(312,47,3.75);
+  circleHole(30,49,6.25);circleHole(322,49,3.75);
   (function(){var cx=scr.x,cy=-sOf(scr.z),w=115,h=39;var r=new THREE.Path();
     r.moveTo(cx-w,cy-h);r.lineTo(cx+w,cy-h);r.lineTo(cx+w,cy+h);r.lineTo(cx-w,cy+h);r.lineTo(cx-w,cy-h);panelShape.holes.push(r);})();
   var pg=new THREE.ExtrudeGeometry(panelShape,{depth:1.5,bevelEnabled:false});pg.rotateX(-Math.PI/2);pg.translate(0,-1.5,0);
@@ -269,10 +269,10 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
   });
 
   // jog knob
-  (function(){var s=sOf(47);
-    add(top,new THREE.CylinderGeometry(15,15,14,40),mat(0x0d0e10,.45,.35),312,7,s);
-    add(top,new THREE.CylinderGeometry(12,12,.4,40),mat(0x1a1c1f,.4,.3),312,14.1,s);
-    add(top,new THREE.CylinderGeometry(3.4,3.4,12,16),black,312,-6,s);
+  (function(){var s=sOf(49);
+    add(top,new THREE.CylinderGeometry(15,15,14,40),mat(0x0d0e10,.45,.35),322,7,s);
+    add(top,new THREE.CylinderGeometry(12,12,.4,40),mat(0x1a1c1f,.4,.3),322,14.1,s);
+    add(top,new THREE.CylinderGeometry(3.4,3.4,12,16),black,322,-6,s);
   })();
 
   // LEDs, colour belongs to the position

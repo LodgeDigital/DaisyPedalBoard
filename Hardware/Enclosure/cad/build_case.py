@@ -120,7 +120,7 @@ tp = cq.Plane(origin=(0, 0, HR), xDir=(1, 0, 0), normal=tuple(n_up))
 def top_ws(): return cq.Workplane(tp).workplane(offset=-4)
 top = top_ws().pushPoints([(x, 122) for x in (35, 105, 175, 245, 315)]).circle(6.25).extrude(8)       # stomp switches 12.5 mm
 top = top.union(top_ws().center(30, 50).circle(6.25).extrude(8))                                         # preset switch
-top = top.union(top_ws().center(312, 48).circle(3.75).extrude(8))                                      # jog wheel
+top = top.union(top_ws().center(322, 50).circle(3.75).extrude(8))                                      # jog wheel
 top = top.union(top_ws().center(175, 50).rect(230, 78).extrude(8).edges("|Z").edges().fillet(0.01) if False else
                 top_ws().center(175, 50).rect(230, 78).extrude(8))                                    # screen cut-out
 wrap = wrap.cut(top)

@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inside the Pedal</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+svg text{font-family:Inter,system-ui,sans-serif}
+</style>
+</helmet>
+<div style="position:relative;width:960px;height:1290px;box-sizing:border-box;background:#f4f2ee;color:#1d2024;font-family:Inter,system-ui,sans-serif;overflow:hidden">
+  <h1 style="position:absolute;left:60px;top:18px;margin:0;font-size:22px;font-weight:700;letter-spacing:-0.01em">Inside the pedal <span style="font-weight:400;color:#3a4048">(an idea, not final)</span></h1>
+  <p style="position:absolute;left:60px;top:52px;width:840px;margin:0;font-size:14px;line-height:1.5;color:#3a4048">Looking down with the panel made see-through. Rear is at the top. The main circuit board lies flat in the base. The jacks are fitted in the rear wall and joined to the board by short leads, so no strain reaches the board. The screen, switches and jog wheel are mounted on the sloped panel above it.</p>
+
+  <svg style="position:absolute;left:60px;top:110px" width="840" height="384" viewBox="0 0 350 160">
+    <rect x="0.5" y="0.5" width="349" height="159" rx="2.5" fill="#cfd3d8" stroke="#1d2024" stroke-width="1"/>
+
+    <rect x="15" y="16" width="315" height="52" fill="#2f6b4f" stroke="#1d3b2c" stroke-width="0.6"/>
+    <text x="172" y="14" font-size="3.6" text-anchor="middle" fill="#3a4048">Main circuit board (below the panel)</text>
+
+    <rect x="20" y="22" width="118" height="40" fill="none" stroke="#bfe3cf" stroke-width="0.4" stroke-dasharray="1.5 1"/>
+    <text x="79" y="36" font-size="4" text-anchor="middle" fill="#fff" font-weight="600">Audio in and out</text>
+    <text x="79" y="41" font-size="3.4" text-anchor="middle" fill="#dff1e7">input buffer, output stage</text>
+    <text x="79" y="47" font-size="3.4" text-anchor="middle" fill="#dff1e7">expression input</text>
+
+    <rect x="150" y="32" width="51" height="18" fill="#1d2024"/>
+    <text x="175.5" y="42.5" font-size="4" text-anchor="middle" fill="#fff" font-weight="600">DAISY SEED</text>
+    <text x="175.5" y="52.5" font-size="3.2" text-anchor="middle" fill="#dff1e7">in plug-in sockets</text>
+
+    <rect x="150" y="22" width="51" height="8" fill="none" stroke="#bfe3cf" stroke-width="0.4" stroke-dasharray="1.5 1"/>
+    <text x="175.5" y="27.7" font-size="3.4" text-anchor="middle" fill="#fff">LED data driver</text>
+
+    <rect x="212" y="22" width="106" height="28" fill="none" stroke="#bfe3cf" stroke-width="0.4" stroke-dasharray="1.5 1"/>
+    <text x="265" y="31" font-size="4" text-anchor="middle" fill="#fff" font-weight="600">Power</text>
+    <text x="265" y="37" font-size="3.4" text-anchor="middle" fill="#dff1e7">fuse, protection</text>
+    <text x="265" y="43" font-size="3.4" text-anchor="middle" fill="#dff1e7">9 V to 5 V converter</text>
+
+    <rect x="215" y="54" width="32" height="6" fill="#d9dde1"/>
+    <text x="231" y="58.5" font-size="3.2" text-anchor="middle" fill="#1d2024">screen socket</text>
+
+    <rect x="64" y="13.2" width="222" height="72" fill="none" stroke="#1d2024" stroke-width="0.5" stroke-dasharray="2 1.2"/>
+    <rect x="78.5" y="19" width="193" height="62" fill="#0b0d10" fill-opacity="0.82"/>
+    <text x="175" y="72" font-size="4" text-anchor="middle" fill="#f2f2f2">Screen (sits just above the board)</text>
+
+    <g fill="#8e949b" stroke="#1d2024" stroke-width="0.4">
+      <rect x="31" y="-1" width="18" height="9"/>
+      <rect x="71" y="-1" width="18" height="9"/>
+      <rect x="111" y="-1" width="18" height="9"/>
+      <rect x="241" y="-1" width="18" height="9"/>
+      <rect x="291" y="-1" width="18" height="9"/>
+    </g>
+    <g font-size="3.4" text-anchor="middle" fill="#1d2024" font-weight="600">
+      <text x="40" y="-3">IN</text>
+      <text x="80" y="-3">OUT</text>
+      <text x="120" y="-3">EXP</text>
+      <text x="250" y="-3">USB</text>
+      <text x="300" y="-3">DC</text>
+    </g>
+
+    <g stroke="#6d7480" stroke-width="0.8" fill="none">
+      <path d="M40 8 C40 12 44 12 44 18 M80 8 C80 12 84 12 84 18 M120 8 C120 12 124 12 124 18 M250 8 C250 12 254 12 254 18 M300 8 C300 12 304 12 304 18"/>
+    </g>
+    <g fill="#fff" stroke="#1d2024" stroke-width="0.3">
+      <rect x="41" y="16" width="6" height="3"/><rect x="81" y="16" width="6" height="3"/><rect x="121" y="16" width="6" height="3"/><rect x="251" y="16" width="6" height="3"/><rect x="301" y="16" width="6" height="3"/>
+    </g>
+    <g stroke-width="0.9" fill="none">
+      <path d="M44 68 V107 M114 68 V107 M184 68 V107 M254 68 V107 M324 68 V107" stroke="#e08a1e"/>
+      <path d="M24 68 V101 H35 H315 " stroke="#1f5fbf" stroke-dasharray="2.2 1.2"/>
+    </g>
+    <g fill="#fff" stroke="#1d2024" stroke-width="0.3">
+      <rect x="41" y="63" width="6" height="4"/><rect x="111" y="63" width="6" height="4"/>
+      <rect x="181" y="63" width="6" height="4"/><rect x="251" y="63" width="6" height="4"/>
+      <rect x="321" y="63" width="6" height="4"/><rect x="21" y="63" width="6" height="4"/>
+    </g>
+
+    <g stroke="#1d2024" stroke-width="0.5">
+      <circle cx="35" cy="101" r="3.6" fill="#e0392f"/>
+      <circle cx="105" cy="101" r="3.6" fill="#f2c200"/>
+      <circle cx="175" cy="101" r="3.6" fill="#f2f2f2"/>
+      <circle cx="245" cy="101" r="3.6" fill="#2f6fd6"/>
+      <circle cx="315" cy="101" r="3.6" fill="#3aa655"/>
+    </g>
+
+    <g fill="#9aa1a8" stroke="#3b4046" stroke-width="0.8">
+      <circle cx="35" cy="120" r="8.5" fill="#c9ced3"/><circle cx="35" cy="120" r="4.5"/><circle cx="105" cy="120" r="8.5" fill="#c9ced3"/><circle cx="105" cy="120" r="4.5"/><circle cx="175" cy="120" r="8.5" fill="#c9ced3"/><circle cx="175" cy="120" r="4.5"/>
+      <circle cx="245" cy="120" r="8.5" fill="#c9ced3"/><circle cx="245" cy="120" r="4.5"/><circle cx="315" cy="120" r="8.5" fill="#c9ced3"/><circle cx="315" cy="120" r="4.5"/>
+    </g>
+    <g font-size="5" font-weight="700" text-anchor="middle" fill="#1d2024">
+      <text x="35" y="136">1</text><text x="105" y="136">2</text><text x="175" y="136">3</text><text x="245" y="136">4</text><text x="315" y="136">5</text>
+    </g>
+
+    <circle cx="30" cy="49" r="8.5" fill="#c9ced3" stroke="#3b4046" stroke-width="0.8"/><circle cx="30" cy="49" r="4.5" fill="#9aa1a8" stroke="#3b4046" stroke-width="0.8"/>
+    <circle cx="322" cy="49" r="12" fill="#3b4046" stroke="#6d3fa0" stroke-width="1.2"/>
+    <text x="322" y="50.5" font-size="3.6" text-anchor="middle" fill="#fff" font-weight="600">JOG?</text>
+
+    <line x1="0.5" y1="0.5" x2="349.5" y2="0.5" stroke="#1d2024" stroke-width="1.6"/>
+    <text x="175" y="151" font-size="3.8" text-anchor="middle" fill="#3a4048">Front edge (towards the player)</text>
+  </svg>
+
+  <div style="position:absolute;left:60px;top:508px;width:840px;display:flex;gap:26px;font-size:13px;line-height:1.4;color:#3a4048">
+    <div style="flex:1"><span style="display:inline-block;width:22px;height:4px;background:#e08a1e;vertical-align:middle;margin-right:6px"></span>Switch leads: two wires each, one short lead per switch to a plug on the board.</div>
+    <div style="flex:1"><span style="display:inline-block;width:22px;height:0;border-top:3px dashed #1f5fbf;vertical-align:middle;margin-right:6px"></span>LED chain: one four-wire lead (power, ground, data) running along the LEDs in turn.</div>
+    <div style="flex:1"><span style="display:inline-block;width:22px;height:4px;background:#6d7480;vertical-align:middle;margin-right:6px"></span>Grey: short leads from the rear-wall jacks to plugs on the board.</div>
+    <div style="flex:1"><span style="display:inline-block;width:22px;height:4px;background:#6d3fa0;vertical-align:middle;margin-right:6px"></span>Jog wheel (purple ring, optional until you have tested it): a five-wire lead to a plug on the board.</div>
+  </div>
+
+  <h2 style="position:absolute;left:60px;top:590px;margin:0;font-size:18px;font-weight:700">How power flows</h2>
+  <svg style="position:absolute;left:60px;top:620px" width="840" height="300" viewBox="0 0 840 300">
+    <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1d2024"/></marker></defs>
+    <g fill="#e6e8eb" stroke="#1d2024" stroke-width="1.2" font-size="13" text-anchor="middle">
+      <rect x="0" y="20" width="120" height="50" rx="4"/>
+      <rect x="150" y="20" width="160" height="50" rx="4"/>
+      <rect x="340" y="20" width="90" height="50" rx="4" fill="#f6d9b6"/>
+      <rect x="480" y="20" width="150" height="50" rx="4"/>
+      <rect x="340" y="130" width="90" height="50" rx="4"/>
+      <rect x="690" y="130" width="150" height="50" rx="4"/>
+      <rect x="150" y="240" width="160" height="50" rx="4"/>
+      <rect x="340" y="240" width="170" height="50" rx="4"/>
+      <rect x="540" y="240" width="190" height="50" rx="4"/>
+    </g>
+    <g fill="#1d2024" font-size="13" text-anchor="middle" font-weight="600">
+      <text x="60" y="49">DC socket, 9 V</text>
+      <text x="230" y="42">Fuse and reverse</text><text x="230" y="58">polarity protection</text>
+      <text x="385" y="49">9 V</text>
+      <text x="555" y="42">Daisy Seed</text><text x="555" y="58">(VIN, 4 to 17 V)</text>
+      <text x="385" y="152">Converter</text><text x="385" y="168">9 V to 5 V</text>
+      <text x="765" y="152">Audio op-amps</text><text x="765" y="168">(9 V)</text>
+      <text x="230" y="262">Screen</text><text x="230" y="278">(up to about 1.5 A)</text>
+      <text x="425" y="262">LEDs and data driver</text><text x="425" y="278">5 V</text>
+      <text x="635" y="262">Expression pedal</text><text x="635" y="278">5 V on the ring</text>
+    </g>
+    <g stroke="#1d2024" stroke-width="1.6" fill="none" marker-end="url(#a)">
+      <path d="M120 45 H150"/><path d="M310 45 H340"/><path d="M430 45 H480"/>
+    </g>
+    <g stroke="#1d2024" stroke-width="1.6" fill="none">
+      <path d="M385 70 V100 H735"/>
+    </g>
+    <g stroke="#1d2024" stroke-width="1.6" fill="none" marker-end="url(#a)">
+      <path d="M555 100 V70"/><path d="M735 100 V130"/><path d="M385 100 V130"/>
+    </g>
+    <g stroke="#1d2024" stroke-width="1.6" fill="none">
+      <path d="M385 180 V210 H635"/>
+    </g>
+    <g stroke="#1d2024" stroke-width="1.6" fill="none" marker-end="url(#a)">
+      <path d="M230 210 V240"/><path d="M425 210 V240"/><path d="M635 210 V240"/>
+    </g>
+    <path d="M230 210 H385" stroke="#1d2024" stroke-width="1.6" fill="none"/>
+  </svg>
+  <p style="position:absolute;left:60px;top:932px;width:840px;margin:0;font-size:14px;line-height:1.5;color:#3a4048">One 9 V supply feeds everything. The Seed and the audio circuits take 9 V directly. A small converter makes the 5 V the screen and LEDs need, so the screen is never powered from the Seed.</p>
+
+  <h2 style="position:absolute;left:60px;top:995px;margin:0;font-size:18px;font-weight:700">How signals flow</h2>
+  <svg style="position:absolute;left:60px;top:1025px" width="840" height="250" viewBox="0 0 840 250">
+    <defs><marker id="b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#1d2024"/></marker></defs>
+    <g fill="#e6e8eb" stroke="#1d2024" stroke-width="1.2" font-size="12.5" text-anchor="middle">
+      <rect x="0" y="5" width="130" height="40" rx="4"/>
+      <rect x="160" y="5" width="130" height="40" rx="4"/>
+      <rect x="0" y="65" width="130" height="40" rx="4"/>
+      <rect x="160" y="65" width="130" height="40" rx="4"/>
+      <rect x="0" y="125" width="130" height="40" rx="4"/>
+      <rect x="0" y="185" width="130" height="40" rx="4"/>
+      <rect x="320" y="5" width="170" height="220" rx="6" fill="#1d2024"/>
+      <rect x="520" y="5" width="130" height="40" rx="4"/>
+      <rect x="680" y="5" width="130" height="40" rx="4"/>
+      <rect x="520" y="65" width="130" height="40" rx="4"/>
+      <rect x="680" y="65" width="130" height="40" rx="4"/>
+      <rect x="520" y="125" width="290" height="40" rx="4"/>
+    </g>
+    <g fill="#1d2024" font-size="12.5" text-anchor="middle" font-weight="600">
+      <text x="65" y="30">Guitar IN jack</text>
+      <text x="225" y="30">Input buffer</text>
+      <text x="65" y="90">EXP jack</text>
+      <text x="225" y="90">Divider to 3.3 V</text>
+      <text x="65" y="150">6 footswitches</text>
+      <text x="65" y="210">Jog wheel</text>
+      <text x="585" y="30">Output stage</text>
+      <text x="745" y="30">OUT jack</text>
+      <text x="585" y="90">LED data driver</text>
+      <text x="745" y="90">5 addressable LEDs</text>
+      <text x="665" y="150">Screen and touch</text>
+    </g>
+    <g fill="#fff" font-size="14" text-anchor="middle" font-weight="700">
+      <text x="405" y="105">DAISY SEED</text>
+    </g>
+    <g fill="#cfd3d8" font-size="11.5" text-anchor="middle">
+      <text x="405" y="124">runs the five effects,</text>
+      <text x="405" y="140">reads switches and</text>
+      <text x="405" y="156">jog wheel, draws the</text>
+      <text x="405" y="172">screen, sets the LEDs</text>
+    </g>
+    <g stroke="#1d2024" stroke-width="1.6" fill="none" marker-end="url(#b)">
+      <path d="M130 25 H160"/><path d="M290 25 H320"/>
+      <path d="M130 85 H160"/><path d="M290 85 H320"/>
+      <path d="M130 145 H320"/><path d="M130 205 H320"/>
+      <path d="M490 25 H520"/><path d="M650 25 H680"/>
+      <path d="M490 85 H520"/><path d="M650 85 H680"/>
+      <path d="M490 145 H520"/>
+    </g>
+    <path d="M520 145 H490" stroke="#1d2024" stroke-width="1.6" fill="none" marker-end="url(#b)"/>
+  </svg>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":1290}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

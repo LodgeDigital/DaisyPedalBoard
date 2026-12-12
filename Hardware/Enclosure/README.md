@@ -31,7 +31,7 @@ Origin at the rear left of the base. x is across, y is from the rear.
 - Flange holes: Ø2.5 (M3 tap drill, tapped or clinch nut) at the same six x, y positions
 - Stomp switches: Ø12.5 at x = 35, 105, 175, 245, 315, 122 mm down the slope
 - Preset switch: Ø12.5 at x = 30, 50 mm down the slope
-- Jog wheel: Ø7.5 at x = 312, 48 mm down the slope
+- Jog wheel: Ø7.5 at x = 322, 50 mm down the slope (centred between the screen-frame edge at x = 294 and the case edge, level with the preset switch)
 - Screen cut-out: 230 x 78 centred at x = 175, 50 mm down the slope
 - Rear wall, 30 mm above the lower fold: IN x = 40, OUT x = 80, expression x = 200 (all Ø11.4, placeholder), USB-C panel cable x = 250 (Ø15), DC socket x = 300 (9.4 x 11.8 cut-out plus two Ø2.5 holes)
 
