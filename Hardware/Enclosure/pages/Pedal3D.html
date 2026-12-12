@@ -137,7 +137,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
   add(flg,new THREE.BoxGeometry(12,1,L-4),steel,W-7,-2,L/2);
 
   // ---------- PCB placeholder (stays when the top lifts) ----------
-  var pcb=new THREE.Group();root.add(pcb);
+  var pcb=new THREE.Group();pcb.position.z=15;root.add(pcb);   // moved 15 mm forward so the board clears the rear flange and its screws
   add(pcb,new THREE.BoxGeometry(300,1.6,70),pcbMat,175,FEET+1+8,38);
   [[40,10],[310,10],[40,66],[310,66]].forEach(function(p){add(pcb,new THREE.CylinderGeometry(2.5,2.5,8,12),chrome,p[0],FEET+1+4,p[1]);});
   [[40,10],[310,10],[40,66],[310,66]].forEach(function(p){fast('pcb',pcb,new THREE.CylinderGeometry(2.4,2.4,1,16),p[0],FEET+1+8+1.3,p[1]);});
@@ -148,15 +148,20 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
   seedTop.rotation.x=-Math.PI/2;seedTop.position.set(150,FEET+1+8+3.9,38);pcb.add(seedTop);
   add(pcb,new THREE.BoxGeometry(30,10,24),mat(0x15181c,.5,.2),250,FEET+1+8+5.8,38);
   // USB-C cable from the rear socket to the Seed's port
-  var cab=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(250,28,16),new THREE.Vector3(240,26,24),new THREE.Vector3(215,22,33),new THREE.Vector3(186,19,38)]),30,2.15,10,false);
+  var cab=new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(250,28,1),new THREE.Vector3(240,26,13),new THREE.Vector3(215,22,27),new THREE.Vector3(186,19,38)]),30,2.15,10,false);
   add(pcb,cab,mat(0x0d0e10,.8,0),0,0,0);
   add(pcb,new THREE.BoxGeometry(22,7.4,12.4),mat(0x23262b,.5,.3),177,19,38);
 
   // ---------- wrap sheet (lifts) ----------
   var wrap=new THREE.Group();root.add(wrap);
-  add(wrap,new THREE.BoxGeometry(W-2,1.5,12),steel,W/2,FEET+1+.75,7.5);
-  add(wrap,new THREE.BoxGeometry(W-2,1.5,12),steel,W/2,FEET+1+.75,D-7.5);
-  [60,175,290].forEach(function(x){[8,D-8].forEach(function(z){
+  // front and rear flanges of the wrap, each with three 2.5 mm tapped holes (drawn as plain holes)
+  [[1.5,13.5,9],[D-13.5,D-1.5,D-9]].forEach(function(f){
+    var fs=new THREE.Shape();fs.moveTo(1,f[0]);fs.lineTo(W-1,f[0]);fs.lineTo(W-1,f[1]);fs.lineTo(1,f[1]);fs.lineTo(1,f[0]);
+    [60,175,290].forEach(function(x){var h=new THREE.Path();h.absarc(x,f[2],1.25,0,Math.PI*2,true);fs.holes.push(h);});
+    var fg=new THREE.ExtrudeGeometry(fs,{depth:1.5,bevelEnabled:false,curveSegments:16});fg.rotateX(Math.PI/2);
+    add(wrap,fg,steel,0,FEET+1+1.5,0);
+  });
+  [60,175,290].forEach(function(x){[9,D-9].forEach(function(z){
     fast('sheet',root,new THREE.CylinderGeometry(3.1,3.1,.4,20),x,4.8,z);              // flush head under the base
     crossSlot(root,x,4.58,z,3.1);
     fast('sheet',root,new THREE.CylinderGeometry(1.6,1.6,6.4,12),x,8.1,z);             // screw up into the wrap flange
