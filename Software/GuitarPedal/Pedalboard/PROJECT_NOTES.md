@@ -22,7 +22,9 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
 - Display module is the **pin header, 4-wire SPI** version (not the ZIF flat cable). Needs female-to-male jumpers. Check solder jumpers J23/J24
   (see DisplayBringUp/README.md) and the header pin numbering when it arrives.
 - Stomp switches: Cenpek momentary, 12 mm thread, two terminals, normally open. Plunger cap may need to be larger (FEATURE_IDEAS.md).
-  Lug length, bracket size and lug spacing are still not measured.
+  The switches were measured with callipers earlier and the enclosure drawings were adapted from that: switch holes are Ø12.5 mm,
+  and the body depth was checked and fits under the top with enough clearance. The exact calliper figures were not written down.
+  Lug length, bracket size and lug spacing are still not measured (not needed for the bench build).
 - Enclosure: see Hardware/Enclosure/README.md.
 - PCB later (JLCPCB, assembled). Keep microSD as a possible upgrade (the display plan currently uses pins D1 to D3, so a card would need other pins).
 
