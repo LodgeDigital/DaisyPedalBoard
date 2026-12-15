@@ -59,12 +59,12 @@ Parts in `printed/`, built by `cad/build_screen_mount.py`. See `pages/ScreenMoun
 
 ## Test-fit print of the whole case
 
-`cad/build_test_print.py` splits both sheets at X = 122 mm (clear of all holes) into four pieces for a 256 mm bed (Bambu P1 or X1),
+`cad/build_test_print.py` splits both sheets at X = 157 mm (clear of all holes, posts and switch nuts, and giving 163 and 199 mm pieces) into four pieces for a 256 mm bed (Bambu X1C or P1),
 in `printed/test_enclosure/`. The wrap pieces are turned so the sloped top lies flat on the bed, outer face down. The plastic stands in for the
 steel at its real thickness (1 mm and 1.5 mm), so it is floppy but tests fit. Seven glue-on lap tabs (2 mm thick, 12 mm wide, 6 mm either side of the cut)
 sit on the inside faces: three on the base plate, two on the underside of the front band of the top, one on the rear wall and one on the front wall. Each tab is
 printed on one half and overhangs the other, alternating, so the halves register when glued. The tabs are for the printed test only; they are not in the steel files.
-Supports are needed under the flanges and under the tab overhangs.
+Supports are needed under the flanges and under the tab overhangs. Largest piece 199 x 167 x 58 mm. Slicer: 0.4 mm nozzle, 0.2 mm layers, thin-wall detection on (the sheets are only 2 to 4 lines wide, so they print as solid perimeters), supports on build plate only.
 
 ## Open items
 

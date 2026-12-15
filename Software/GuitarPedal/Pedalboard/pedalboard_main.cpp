@@ -6,6 +6,7 @@
 // Effects run at their default settings for now, since this hardware has no knobs and there is no
 // display to edit them on yet. Nothing is saved across power cycles yet either.
 
+#include "../Effect-Modules/boost_module.h"
 #include "../Effect-Modules/chorus_module.h"
 #include "../Effect-Modules/compressor_module.h"
 #include "../Effect-Modules/delay_module.h"
@@ -18,6 +19,10 @@
 
 using namespace daisy;
 using namespace bkshepherd;
+
+#ifndef PEDALBOARD_LINEUP
+#define PEDALBOARD_LINEUP 0
+#endif
 
 // Same placement trick as upstream's guitar_pedal.cpp: keep the hardware object out of DTCMRAM.
 #define TEXT_SECTION __attribute__((section(".text")))
@@ -71,11 +76,22 @@ int main(void) {
     hardware.Init(blockSize, boost);
     const float sampleRate = hardware.AudioSampleRate();
 
+    // Which five effects the board starts with. Build with `make PEDALBOARD=1 LINEUP=1` for lineup 1.
+    //   0: Compressor, Overdrive, Chorus, Delay, Reverb          (the default)
+    //   1: Overdrive, Boost, Chorus, Delay, Reverb               (boost after the drive, for solos)
+#if PEDALBOARD_LINEUP == 1
+    startingEffects[0] = new OverdriveModule();
+    startingEffects[1] = new BoostModule();
+    startingEffects[2] = new ChorusModule();
+    startingEffects[3] = new DelayModule();
+    startingEffects[4] = new ReverbModule();
+#else
     startingEffects[0] = new CompressorModule();
     startingEffects[1] = new OverdriveModule();
     startingEffects[2] = new ChorusModule();
     startingEffects[3] = new DelayModule();
     startingEffects[4] = new ReverbModule();
+#endif
 
     for (int i = 0; i < SlotBoard::kSlotCount; i++) {
         startingEffects[i]->Init(sampleRate);

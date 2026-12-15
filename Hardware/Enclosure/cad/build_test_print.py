@@ -5,7 +5,7 @@ each tab is fused to one half and overhangs the other by HALF mm, alternating be
 Usage: python3 cad/build_test_print.py step_dir out_dir"""
 import sys, math, cadquery as cq
 step, out = sys.argv[1], sys.argv[2]
-CUT, HALF, TH = 122.0, 6.0, 2.0        # cut line, overlap each side, tab thickness
+CUT, HALF, TH = 157.0, 6.0, 2.0        # cut line, overlap each side, tab thickness
 THETA = math.degrees(math.atan(30/160)); ROT = 180 + THETA
 PEN = 0.2                      # how far the owner's part of a tab dips into its own sheet, so the tab fuses to it
 def box(r):                    # r = {'x':(lo,hi),'y':(lo,hi),'z':(lo,hi)}
@@ -66,6 +66,17 @@ for i, (y0, y1) in enumerate(plate_tabs):
 def moved(t): return t.rotate((0, 0, 0), (1, 0, 0), ROT).translate(off)
 wrr = wrr.union(moved(lap(False, 'y', 1.5, +1, z=(20, 44))))          # rear wall, owned by the right half
 wl = wl.union(moved(lap(True, 'y', 158.5, -1, z=(8, 24))))         # front wall, owned by the left half
+
+# ---------- are the tabs on solid sheet? (host material under each tab footprint / footprint volume) ----------
+def cover(host, **r):
+    r.setdefault('x', (CUT-HALF, CUT+HALF)); b = box(r)
+    try: v = host.intersect(b).val().Volume()
+    except Exception: v = 0.0
+    return v / b.val().Volume()
+cov = [("base tab y=%d" % y, cover(base, y=(y-12, y+12), z=(0, 1.0))) for y in (25, 80, 135)]
+cov += [("top plate tab %d" % i, cover(wr, y=yy, z=(0, 1.5))) for i, yy in enumerate(plate_tabs)]
+cov += [("rear wall tab", cover(wrap, y=(0, 1.5), z=(20, 44))), ("front wall tab", cover(wrap, y=(158.5, 160), z=(8, 24)))]
+print("tab footprint on solid sheet:", ", ".join("%s %.0f%%" % (c[0], 100*c[1]) for c in cov))
 
 # ---------- checks: the two halves, put back together in the same frame, must not collide ----------
 def vol(a, b):

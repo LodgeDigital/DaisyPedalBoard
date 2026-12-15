@@ -27,11 +27,11 @@ side from the USB-C end and 21 to 40 back down the other.
 
 | Name | Physical pin | Name | Physical pin |
 |---|---|---|---|
-| D0 | 1 | D26 | 33 |
-| D15 | 22 | D27 | 34 |
-| D16 | 23 | D28 | 35 |
-| D17 | 24 | D29 | 36 |
-| D18 | 25 | D30 | 37 |
+| D15 | 22 | D24 | 31 |
+| D16 | 23 | D25 | 32 |
+| D17 | 24 | D26 | 33 |
+| D18 | 25 | D27 | 34 |
+| D19 | 26 | D28 | 35 |
 | D21 | 28 | 3V3 digital | 38 |
 | D22 | 29 | VIN | 39 |
 | D23 | 30 | DGND | 40 |
@@ -46,13 +46,13 @@ the other leg on GND. No resistors are needed for the switches.
 
 | Switch (left to right) | Seed pin | Other leg |
 |---|---|---|
-| 1 | D0 | GND |
-| 2 | D15 | GND |
-| 3 | D16 | GND |
-| 4 | D17 | GND |
-| 5 | D18 | GND |
+| 1 | D19 | GND |
+| 2 | D18 | GND |
+| 3 | D17 | GND |
+| 4 | D16 | GND |
+| 5 | D15 | GND |
 
-Switches 2 to 5 use pins D15 to D18, not D1 to D4, which are kept free for a possible microSD card later.
+The five switches use five neighbouring pins, D19 down to D15 (pins 26 to 22), so with the USB end on the left they read 1 to 5 left to right along the top row. D0 is kept for a sixth preset switch later, and D1 to D4 are kept free for a possible microSD card.
 
 ### LEDs
 
@@ -61,12 +61,13 @@ The short leg (cathode) goes to GND.
 
 | LED | Colour | Resistor | Seed pin |
 |---|---|---|---|
-| 1 | Red | 220 ohm | D26 |
+| 1 | Red | 220 ohm | D28 |
 | 2 | Yellow | 220 ohm | D27 |
-| 3 | White | 100 ohm | D28 |
-| 4 | Blue | 100 ohm | D29 |
-| 5 | Green | 220 ohm | D30 |
+| 3 | White | 100 ohm | D26 |
+| 4 | Blue | 100 ohm | D25 |
+| 5 | Green | 220 ohm | D24 |
 
+The LEDs use five neighbouring pins, D28 down to D24 (pins 35 to 31), so they read 1 to 5 left to right with the USB end on the left. D29 and D30 (pins 36 and 37) did not drive an LED when tested on the bench, so they are not used.
 The colour belongs to the position, left to right, and the screen's coloured bars will follow it later.
 
 White and blue LEDs need about 3 V to light and the Seed's pins give 3.3 V, so they get very little current and
@@ -165,4 +166,4 @@ Other facts from the datasheet that affect this build:
   channel using columns c and g, which leaves four free holes on each pin's strip.
 - Power can come in through the USB-C port, or through VIN at 4 to 17 V (so 9 V works directly). Both inputs are
   reverse protected and can be connected at the same time.
-- All pins except D17, D18, D21, D22 and D23 tolerate 5 V. The jog wheel uses D21 to D23, so keep it at 3.3 V. Footswitches 4 and 5 are on D17 and D18, which is fine because they only connect to ground.
+- All pins except D17, D18, D21, D22 and D23 tolerate 5 V. The jog wheel uses D21 to D23, so keep it at 3.3 V. Footswitches 2 and 3 are on D18 and D17, which is fine because they only connect to ground.

@@ -1,0 +1,76 @@
+# Project notes: decisions, pin map and test log
+
+A running record so nothing is lost between work sessions. Newest facts win; correct this file when something changes.
+
+## What this is
+
+A multi-effects guitar pedal for Eli, built round a Daisy Seed 3. Five effect slots shown on a 7.84" 1280x400 capacitive touchscreen
+(BuyDisplay ER-TFTM0784-2, ordered, not yet arrived), five stomp switches, a sixth PRESET stomp switch (planned), a jog wheel,
+five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby project: vendor and demo code is reused freely.
+
+## Decisions
+
+- Whole pedal runs on **5 V (USB-C)**, not 9 V.
+- Five slots. Footswitch N toggles whichever effect sits in position N. All effects start off. Nothing is saved across power cycles yet.
+- Default lineup (`LINEUP=0`): Compressor, Overdrive, Chorus, Delay, Reverb. `LINEUP=1`: Overdrive, Boost, Chorus, Delay, Reverb.
+  Boost goes after overdrive.
+- Plain 5 mm LEDs for V1 (red, yellow, white, blue, green for positions 1 to 5). Addressable LEDs may come later.
+- Jog wheel: first turn after a pause only wakes the selection (LED flashes about 2 s); a turn moves the selection; press-and-turn
+  carries the effect along the row. The jog wheel may be dropped from the final pedal. No pots on the real pedal.
+- Mono signal path: guitar into audio in LEFT (pin 16), amp from audio out LEFT (pin 18). Right channels unused. Check against the pinout image.
+- Input buffer planned: MCP6022-I/P op-amp follower with 2 x 100 kohm bias and 10 uF. **MCP6022-I/P ordered 2026-12-14.** AGND must be tied to DGND for audio.
+- Display module is the **pin header, 4-wire SPI** version (not the ZIF flat cable). Needs female-to-male jumpers. Check solder jumpers J23/J24
+  (see DisplayBringUp/README.md) and the header pin numbering when it arrives.
+- Stomp switches: Cenpek momentary, 12 mm thread, two terminals, normally open. Plunger cap may need to be larger (FEATURE_IDEAS.md).
+  Lug length, bracket size and lug spacing are still not measured.
+- Enclosure: see Hardware/Enclosure/README.md.
+- PCB later (JLCPCB, assembled). Keep microSD as a possible upgrade (the display plan currently uses pins D1 to D3, so a card would need other pins).
+
+## Pin map (flashed and verified on the bench)
+
+Seed with USB on the left: top row pins 40 to 21 left to right, bottom row pins 1 to 20 left to right.
+
+| Function | Seed pins |
+|---|---|
+| Footswitches 1 to 5 | D19, D18, D17, D16, D15 = pins 26, 25, 24, 23, 22 (to ground, internal pull-ups) |
+| LEDs 1 to 5 | D28, D27, D26, D25, D24 = pins 35, 34, 33, 32, 31 (330 ohm resistors) |
+| Jog wheel (KY-040) | CLK D21 pin 28, DT D22 pin 29, SW D23 pin 30, + to 3V3D pin 38, GND to rail |
+| Preset switch (planned) | D0 pin 1 |
+| Ground rail | pin 40 |
+
+**Avoid D29 and D30 (pins 36 and 37) for outputs.** They did not drive an LED on the bench. Cause unknown, not being investigated.
+
+Not 5 V tolerant: D17, D18, D21, D22, D23. Pin 38 is 3V3D (always 3.3 V). Pin 21 is 3V3A.
+
+Planned display pins (untested): LT7683 RESET D5, CS D7, SCLK D8, MISO D9, MOSI D10; SSD2828 CS D6, RST D13, SDI D1, SCLK D20;
+GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free.
+**Unresolved:** the board header plans D20 for an expression pedal, which clashes with SSD2828 SCLK on D20.
+
+## Test log
+
+- All five switch and LED pairs toggle, using the real Cenpek switches (2026-12-15).
+- CPU with all five effects on: about 52% average, 59.6% max (no audio input connected yet). Idle: 2.7%.
+- Jog wheel works on the final wiring. **Direction is reversed: anticlockwise moves the selection right.** Not yet flipped in code.
+- Not yet tested: plain press of the jog wheel, press-and-turn carrying an effect, lineup 1 firmware, display programs, anything with audio.
+
+## How to flash and monitor
+
+- Build: `cd Software/GuitarPedal; make clean; make -j2 PEDALBOARD=1 LINEUP=0` (or `LINEUP=1`), file at `build/pedalboard.bin`.
+- Flash at flash.daisy.audio in Chrome or Edge: File Upload tab, choose the file, Flash, pick "DFU in FS Mode".
+  Enter the bootloader by tapping RESET, then pressing BOOT while the LED pulses. Windows needs the Zadig WinUSB driver (already installed).
+- Serial monitor: serialmonitor.org (close the flash tab first). The Seed appears as "Daisy Seed built-in". It prints `cpu avg X% max Y%` twice a second.
+
+## Open items
+
+- Flip the jog wheel direction in code (one line) if wanted.
+- Run DisplayBringUp stages 0 to 4 in order when the screen arrives.
+- Build the input buffer, then test with a guitar.
+- Resolve the D20 clash. Obtain the LT7683 datasheet if needed.
+- Measure the Cenpek switches for the enclosure.
+- Feature ideas live in FEATURE_IDEAS.md.
+
+## Working preferences
+
+Direct corrections when something is wrong. One change at a time when testing, with the reasoning explained. Short replies (read on a phone).
+Complete beginner with breadboards: baby steps. Cost-conscious: buy only what blocks the next test.
+Ask before downloading files or widening network access. Personal projects stay out of the Kwirking org.

@@ -22,19 +22,20 @@ namespace bkshepherd {
 
    Daisy Seed pin map (the full plan, including parts that are not coded yet):
 
-     D0         footswitch 1 (to ground, internal pull-ups, debounced in software)
+     D0         preset switch (planned, not coded yet)
      D1  - D6   kept free for a possible microSD card (SDMMC1: D3, D2, D1, D0, CMD, CLK)
      D7  - D10  SPI1 to the display: CS, SCK, MISO, MOSI (not initialised yet)
      D11, D12   I2C1 SCL, SDA to the touch controller (not initialised yet)
+     D2, D3     touch controller reset and interrupt (planned, moved here from D24 and D25)
      D13        display reset                    (not initialised yet)
      D14        display spare / wait line        (not initialised yet)
-     D15 - D18  footswitches 2-5
-     D19        preset switch (planned, not coded yet)
+     D15 - D19  footswitches 5-1 (to ground, internal pull-ups, debounced in software). D19 is footswitch 1
+                and D15 is footswitch 5, so they read 1 to 5 left to right with the Seed's USB end on the left.
      D20        expression pedal input (planned, not coded yet)
      D21, D22   jog wheel A and B
      D23        jog wheel push button
-     D24, D25   touch controller interrupt and reset (not initialised yet)
-     D26 - D30  LEDs 1-5
+     D24 - D28  LEDs 5-1 (D28 is LED 1 and D24 is LED 5, so they read 1 to 5 left to right with the USB end on the left)
+     D29, D30   not used: they did not drive an LED on the bench build (Seed pins 36 and 37)
 
    There is no relay true-bypass and no OLED on this variant. The display is added with the
    touch UI work, so SupportsDisplay() is false for now.
