@@ -62,6 +62,23 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free.
   Enter the bootloader by tapping RESET, then pressing BOOT while the LED pulses. Windows needs the Zadig WinUSB driver (already installed).
 - Serial monitor: serialmonitor.org (close the flash tab first). The Seed appears as "Daisy Seed built-in". It prints `cpu avg X% max Y%` twice a second.
 
+## PCB: screen connection (revisit when PCB work starts)
+
+The prototype screen is the same module that goes in the finished pedal. The PCB therefore needs a female header socket that matches the
+module's pin header (4-wire SPI, pin header version).
+
+Measure from the module when it arrives:
+- header layout: one row of 40, or two rows of 20, and the row spacing if two rows
+- which edge of the module the header is on, and how far the pins stick out
+- position of the module's mounting holes
+
+The socket position decides where the PCB sits behind the screen, which affects the enclosure (bezel, support post), so check the measurements against the CAD before locking the PCB.
+
+Design points:
+- Vibration: a plain header can work loose on a stomped pedal. Fix the module to the PCB or case with standoffs and screws, so the header carries signals and not weight.
+- Assembly: JLCPCB placement suits surface-mount parts. Through-hole sockets often cost extra, so plan to hand-solder the socket and leave it off the assembly order.
+- Noise: keep the screen's power and signal tracks short and away from the audio input. Forum reports mention noise problems after connecting the screen.
+
 ## Open items
 
 - Flip the jog wheel direction in code (one line) if wanted.
