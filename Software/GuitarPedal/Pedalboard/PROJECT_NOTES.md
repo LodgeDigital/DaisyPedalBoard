@@ -15,8 +15,13 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
 - Default lineup (`LINEUP=0`): Compressor, Overdrive, Chorus, Delay, Reverb. `LINEUP=1`: Overdrive, Boost, Chorus, Delay, Reverb.
   Boost goes after overdrive.
 - Plain 5 mm LEDs for V1 (red, yellow, white, blue, green for positions 1 to 5). Addressable LEDs may come later.
-- Jog wheel: first turn after a pause only wakes the selection (LED flashes about 2 s); a turn moves the selection; press-and-turn
-  carries the effect along the row. The jog wheel may be dropped from the final pedal. No pots on the real pedal.
+- Controls on the real pedal: the **touchscreen is the primary way to set up a preset** (lay out the up to five pedals in order, drag to
+  reorder). The **jog wheel is for changing levels and settings once you are inside one pedal.** No pots on the real pedal.
+  The jog wheel is kept (earlier idea of dropping it is withdrawn).
+- Jog wheel today (prototype only, no screen yet): first turn after a pause only wakes the selection (LED flashes about 2 s); a turn moves
+  the selection; press-and-turn carries the effect along the row. This reorder behaviour is a stand-in for the touchscreen and will call the
+  same SlotBoard move function. Adjusting a pedal's levels with the wheel is not built yet and needs the screen.
+- Effects are chosen from a menu compiled into the firmware (no runtime plugin loading, unlike the pi-Stomp). Order and on/off change while playing.
 - Mono signal path: guitar into audio in LEFT (pin 16), amp from audio out LEFT (pin 18). Right channels unused. Check against the pinout image.
 - Input buffer planned: MCP6022-I/P op-amp follower with 2 x 100 kohm bias and 10 uF. **MCP6022-I/P ordered 2026-12-14.** AGND must be tied to DGND for audio.
 - Display module is the **pin header, 4-wire SPI** version (not the ZIF flat cable). Needs female-to-male jumpers. Check solder jumpers J23/J24
