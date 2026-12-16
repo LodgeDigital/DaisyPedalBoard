@@ -84,6 +84,14 @@ Design points:
 - Assembly: JLCPCB placement suits surface-mount parts. Through-hole sockets often cost extra, so plan to hand-solder the socket and leave it off the assembly order.
 - Noise: keep the screen's power and signal tracks short and away from the audio input. Forum reports mention noise problems after connecting the screen.
 
+## Open questions (decide once the screen is here and the UI is being coded)
+
+- Should the jog wheel also reorder pedals, as well as the touchscreen, so both work?
+  Possible design: in the arrangement view, turn to select and press-and-turn to carry a pedal (as now); inside a pedal, turn changes the
+  selected level; a plain press enters and leaves a pedal. The screen shows which view you are in. Both inputs call the same SlotBoard
+  move function, and the board already queues moves, so a drag and a turn cannot collide.
+- Should the effect menu ever become browsable or extendable without a reflash? (Not possible at runtime on the Seed; see Decisions.)
+
 ## Open items
 
 - Flip the jog wheel direction in code (one line) if wanted.
