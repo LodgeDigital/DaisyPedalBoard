@@ -21,7 +21,7 @@ endif
 
 CPP_STANDARD = -std=gnu++20
 
-# make PEDALBOARD=1 LINEUP=1 picks the starting effects (see Pedalboard/pedalboard_main.cpp)
+# make PEDALBOARD=1 LINEUP=1, 2 or 3 picks the starting effects (see Pedalboard/pedalboard_main.cpp)
 LINEUP ?= 0
 C_DEFS += -DPEDALBOARD_LINEUP=$(LINEUP)
 
@@ -54,6 +54,7 @@ C_SOURCES += $(CMSIS_DSP_SRC)
 
 CPP_SOURCES += Effect-Modules/autopan_module.cpp
 CPP_SOURCES += Effect-Modules/boost_module.cpp
+CPP_SOURCES += Effect-Modules/metal_module.cpp
 CPP_SOURCES += Effect-Modules/Chopper/chopper.cpp
 CPP_SOURCES += Effect-Modules/chopper_module.cpp
 CPP_SOURCES += Effect-Modules/chorus_module.cpp

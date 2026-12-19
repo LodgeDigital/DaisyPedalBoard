@@ -38,7 +38,7 @@ static const auto s_metaData = [] {
         // 3 Feedback
         name : "Feedback",
         valueType : ParameterValueType::Float,
-        defaultValue : {.float_value = 0.25f},
+        defaultValue : {.float_value = 0.5f},
         knobMapping : 3,
         midiCCMapping : -1
     };

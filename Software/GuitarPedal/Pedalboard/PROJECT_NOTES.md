@@ -120,8 +120,14 @@ Design points:
 
 ## Effect ideas
 
-- A Boss Metal Zone style effect (Eli uses one). Nothing in the repo models it. Closest parts: DistortionModule (gain, tone, "Multi Stage" clipping),
-  PEQ or GEQ for the scooped mids, and the noise gate. Options: chain three slots, or write one combined metal module with a fixed mid-scoop. Tune by ear.
+- A Boss Metal Zone style effect (Eli uses one). Nothing in the repo models it. A one-slot test version now exists: MetalModule
+  (Effect-Modules/metal_module.*), built into **LINEUP=2**: Overdrive, Metal, Chorus, Delay, Reverb. Chain: noise gate, tighten high-pass, three clipping
+  stages, low shelf, swept mid cut (default scooped at about 630 Hz), high shelf, level. Parameters: Gain, Level, Low, Mid, Mid Freq, High, Gate.
+  Tuned by ear only, not yet heard on the bench. Filter maths checked offline (stable, defaults give about -12 dB at 630 Hz, output peak about 0.4).
+  Heard on the bench 19 Dec: sounded brilliant, CPU 6.9% avg / 7.2% max with the metal on (about 4% above idle). The noise gate closes quickly
+  (release is fixed; could be slowed or given its own control). Tone ranges now follow the Boss MT-2: Low, Mid, High are each -15 to +15 dB
+  (knob centre = flat), Mid Freq sweeps 200 Hz to 5 kHz; High shelf kept at 3.2 kHz because the 7 kHz fizz filter would hide a 10 kHz shelf.
+  Defaults unchanged in sound (Low 0.66, Mid 0.1, Mid Freq 0.3565, High 0.66). No knobs yet, so these use the defaults until the screen exists.
   A neural amp (NAM) capture of a Metal Zone is another route, but it costs far more CPU.
 
 ## Working preferences
@@ -129,3 +135,14 @@ Design points:
 Direct corrections when something is wrong. One change at a time when testing, with the reasoning explained. Short replies (read on a phone).
 Complete beginner with breadboards: baby steps. Cost-conscious: buy only what blocks the next test.
 Ask before downloading files or widening network access. Personal projects stay out of the Kwirking org.
+
+
+## Lineups for bench testing (build with `make PEDALBOARD=1 LINEUP=n`)
+- 0 (default): Compressor, Overdrive, Chorus, Delay, Reverb
+- 1: Overdrive, Boost, Chorus, Delay, Reverb
+- 2: Overdrive, Metal, Chorus, Delay, Reverb (Metal Zone style test)
+- 3: Phaser, Flanger, Chorus, Metal, Reverb (modulation comparison; flanger depth 0.7 / feedback 0.6, phaser feedback 0.5 so they are easy to hear)
+- 4: Compressor, Overdrive, Boost, Delay, Reverb (Parisienne Walkways style; levels set in pedalboard_main.cpp, untested by ear)
+- 5: Overdrive, Boost, Chorus, Reverb, Delay (SRV Lenny style; chorus stands in for a Vibratone; reverb time 0.45 / mix 0.25 after he found it too washy)
+- Chorus defaults raised for audibility: Wet 0.85, Depth 0.75, Feedback 0.4 (affects every lineup).
+- Flashing tip: enter the Daisy bootloader with RESET, then tap BOOT while the LED pulses. Holding BOOT during RESET gives the wrong bootloader and the flasher says "incompatible binary".

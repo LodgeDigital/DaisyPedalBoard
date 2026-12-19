@@ -10,6 +10,9 @@
 #include "../Effect-Modules/chorus_module.h"
 #include "../Effect-Modules/compressor_module.h"
 #include "../Effect-Modules/delay_module.h"
+#include "../Effect-Modules/metal_module.h"
+#include "../Effect-Modules/flanger_module.h"
+#include "../Effect-Modules/phaser_module.h"
 #include "../Effect-Modules/overdrive_module.h"
 #include "../Effect-Modules/reverb_module.h"
 #include "../Hardware-Modules/guitar_pedal_board.h"
@@ -76,10 +79,36 @@ int main(void) {
     hardware.Init(blockSize, boost);
     const float sampleRate = hardware.AudioSampleRate();
 
-    // Which five effects the board starts with. Build with `make PEDALBOARD=1 LINEUP=1` for lineup 1.
+    // Which five effects the board starts with. Build with `make PEDALBOARD=1 LINEUP=1` (or 2) for another lineup.
     //   0: Compressor, Overdrive, Chorus, Delay, Reverb          (the default)
     //   1: Overdrive, Boost, Chorus, Delay, Reverb               (boost after the drive, for solos)
-#if PEDALBOARD_LINEUP == 1
+    //   3: Phaser, Flanger, Chorus, Metal, Reverb                (modulation comparison)
+    //   2: Overdrive, Metal, Chorus, Delay, Reverb               (Metal Zone style test: the overdrive tightens, then metal)
+#if PEDALBOARD_LINEUP == 5
+    startingEffects[0] = new OverdriveModule();
+    startingEffects[1] = new BoostModule();
+    startingEffects[2] = new ChorusModule();
+    startingEffects[3] = new ReverbModule();
+    startingEffects[4] = new DelayModule();
+#elif PEDALBOARD_LINEUP == 4
+    startingEffects[0] = new CompressorModule();
+    startingEffects[1] = new OverdriveModule();
+    startingEffects[2] = new BoostModule();
+    startingEffects[3] = new DelayModule();
+    startingEffects[4] = new ReverbModule();
+#elif PEDALBOARD_LINEUP == 3
+    startingEffects[0] = new PhaserModule();
+    startingEffects[1] = new FlangerModule();
+    startingEffects[2] = new ChorusModule();
+    startingEffects[3] = new MetalModule();
+    startingEffects[4] = new ReverbModule();
+#elif PEDALBOARD_LINEUP == 2
+    startingEffects[0] = new OverdriveModule();
+    startingEffects[1] = new MetalModule();
+    startingEffects[2] = new ChorusModule();
+    startingEffects[3] = new DelayModule();
+    startingEffects[4] = new ReverbModule();
+#elif PEDALBOARD_LINEUP == 1
     startingEffects[0] = new OverdriveModule();
     startingEffects[1] = new BoostModule();
     startingEffects[2] = new ChorusModule();
@@ -96,6 +125,31 @@ int main(void) {
     for (int i = 0; i < SlotBoard::kSlotCount; i++) {
         startingEffects[i]->Init(sampleRate);
     }
+
+#if PEDALBOARD_LINEUP == 5
+    // Lenny style (SRV: clean Strat, a touch of push, slow swirl like a Vibratone, big spring-ish reverb).
+    startingEffects[0]->SetParameterAsMagnitude(OverdriveModule::DRIVE, 0.2f);       // just a nudge of warmth
+    startingEffects[0]->SetParameterAsMagnitude(OverdriveModule::LEVEL, 0.4f);
+    startingEffects[1]->SetParameterAsMagnitude(BoostModule::GAIN, 0.45f);           // lift for the solo
+    startingEffects[2]->SetParameterAsMagnitude(ChorusModule::WET, 0.5f);            // slow, soft swirl (stands in for the Vibratone)
+    startingEffects[2]->SetParameterAsMagnitude(ChorusModule::LFO_FREQ, 0.1f);
+    startingEffects[2]->SetParameterAsMagnitude(ChorusModule::LFO_DEPTH, 0.5f);
+    startingEffects[2]->SetParameterAsMagnitude(ChorusModule::FEEDBACK, 0.15f);
+    startingEffects[3]->SetParameterAsMagnitude(ReverbModule::TIME, 0.45f);
+    startingEffects[3]->SetParameterAsMagnitude(ReverbModule::MIX, 0.25f);
+    startingEffects[4]->SetParameterAsMagnitude(DelayModule::D_FEEDBACK, 0.25f);     // spare slot: a faint echo if wanted
+    startingEffects[4]->SetParameterAsMagnitude(DelayModule::DELAY_MIX, 0.2f);
+#elif PEDALBOARD_LINEUP == 4
+    // Parisienne Walkways style (a long, singing, sustained lead). Levels are 0..1, set by ear on the bench.
+    startingEffects[0]->SetParameterAsMagnitude(CompressorModule::RATIO, 0.6f);      // some squash for sustain
+    startingEffects[1]->SetParameterAsMagnitude(OverdriveModule::DRIVE, 0.55f);      // crunch, not fuzz
+    startingEffects[1]->SetParameterAsMagnitude(OverdriveModule::LEVEL, 0.35f);
+    startingEffects[2]->SetParameterAsMagnitude(BoostModule::GAIN, 0.6f);            // lift for the big held notes
+    startingEffects[3]->SetParameterAsMagnitude(DelayModule::D_FEEDBACK, 0.3f);      // a couple of soft repeats
+    startingEffects[3]->SetParameterAsMagnitude(DelayModule::DELAY_MIX, 0.25f);
+    startingEffects[4]->SetParameterAsMagnitude(ReverbModule::TIME, 0.6f);           // roomy, behind the note
+    startingEffects[4]->SetParameterAsMagnitude(ReverbModule::MIX, 0.3f);
+#endif
 
     // Heavy effects (a big reverb such as CloudSeed, neural amp models) will be registered here with
     // board.SetStandalone(effect) once they are added to the pedal. None of the five starting effects needs it.

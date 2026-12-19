@@ -10,7 +10,7 @@ static const auto s_metaData = [] {
         name : "Wet",
         valueType : ParameterValueType::Float,
         valueBinCount : 0,
-        defaultValue : {.float_value = 0.65f},
+        defaultValue : {.float_value = 0.85f},
         knobMapping : 0,
         midiCCMapping : 20
     };
@@ -37,7 +37,7 @@ static const auto s_metaData = [] {
         name : "LFO Depth",
         valueType : ParameterValueType::Float,
         valueBinCount : 0,
-        defaultValue : {.float_value = 0.3f},
+        defaultValue : {.float_value = 0.75f},
         knobMapping : 3,
         midiCCMapping : 23
     };
@@ -46,7 +46,7 @@ static const auto s_metaData = [] {
         name : "Feedback",
         valueType : ParameterValueType::Float,
         valueBinCount : 0,
-        defaultValue : {.float_value = 0.25f},
+        defaultValue : {.float_value = 0.4f},
         knobMapping : 4,
         midiCCMapping : 24
     };

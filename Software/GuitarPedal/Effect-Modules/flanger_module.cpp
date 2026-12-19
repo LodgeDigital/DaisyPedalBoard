@@ -37,7 +37,7 @@ static const auto s_metaData = [] {
         name : "Depth",
         valueType : ParameterValueType::Float,
         valueBinCount : 0,
-        defaultValue : {.float_value = 0.3f},
+        defaultValue : {.float_value = 0.7f},
         knobMapping : 3,
         midiCCMapping : 23
     };
@@ -46,7 +46,7 @@ static const auto s_metaData = [] {
         name : "Feedback",
         valueType : ParameterValueType::Float,
         valueBinCount : 0,
-        defaultValue : {.float_value = 0.25f},
+        defaultValue : {.float_value = 0.6f},
         knobMapping : 4,
         midiCCMapping : 24
     };
