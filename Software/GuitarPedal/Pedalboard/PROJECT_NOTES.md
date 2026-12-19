@@ -23,7 +23,9 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
   same SlotBoard move function. Adjusting a pedal's levels with the wheel is not built yet and needs the screen.
 - Effects are chosen from a menu compiled into the firmware (no runtime plugin loading, unlike the pi-Stomp). Order and on/off change while playing.
 - Mono signal path: guitar into audio in LEFT (pin 16), amp from audio out LEFT (pin 18). Right channels unused. Check against the pinout image.
-- Input buffer planned: MCP6022-I/P op-amp follower with 2 x 100 kohm bias and 10 uF. **MCP6022-I/P ordered 2026-12-14.** AGND must be tied to DGND for audio.
+- Input buffer planned: MCP6022-I/P op-amp follower with 2 x 100 kohm bias and 10 uF. **MCP6022-I/P arrived 2026-12-19.** AGND must be tied to DGND for audio.
+  Powered from **pin 38 (3V3D), not pin 21**: on the bench pin 21 (3V3A) read 4.08 V, while pin 38 read 3.19 V. Chip rated 2.5 to 5.5 V, but
+  powering it from 3.3 V keeps its output within the Seed's audio input range. Step 1 passed (pin 8 = 3.19 V, pin 4 = 0 V). Pin 1 is the dot (lower-left when the text reads upright).
 - Display module is the **pin header, 4-wire SPI** version (not the ZIF flat cable). Needs female-to-male jumpers. Check solder jumpers J23/J24
   (see DisplayBringUp/README.md) and the header pin numbering when it arrives.
 - Stomp switches: Cenpek momentary, 12 mm thread, two terminals, normally open. Plunger cap may need to be larger (FEATURE_IDEAS.md).
@@ -47,7 +49,7 @@ Seed with USB on the left: top row pins 40 to 21 left to right, bottom row pins 
 
 **Avoid D29 and D30 (pins 36 and 37) for outputs.** They did not drive an LED on the bench. Cause unknown, not being investigated.
 
-Not 5 V tolerant: D17, D18, D21, D22, D23. Pin 38 is 3V3D (always 3.3 V). Pin 21 is 3V3A.
+Not 5 V tolerant: D17, D18, D21, D22, D23. Pin 38 is 3V3D (always 3.3 V). Pin 21 is labelled 3V3A but read 4.08 V on the bench: do not rely on it.
 
 Planned display pins (untested): LT7683 RESET D5, CS D7, SCLK D8, MISO D9, MOSI D10; SSD2828 CS D6, RST D13, SDI D1, SCLK D20;
 GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free.
