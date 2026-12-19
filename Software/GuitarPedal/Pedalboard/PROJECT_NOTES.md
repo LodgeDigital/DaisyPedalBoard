@@ -22,8 +22,8 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
   the selection; press-and-turn carries the effect along the row. This reorder behaviour is a stand-in for the touchscreen and will call the
   same SlotBoard move function. Adjusting a pedal's levels with the wheel is not built yet and needs the screen.
 - Effects are chosen from a menu compiled into the firmware (no runtime plugin loading, unlike the pi-Stomp). Order and on/off change while playing.
-- Mono signal path: guitar into audio in LEFT (pin 16), amp from audio out LEFT (pin 18). Right channels unused. Check against the pinout image.
-- Input buffer planned: MCP6022-I/P op-amp follower with 2 x 100 kohm bias and 10 uF. **MCP6022-I/P arrived 2026-12-19.** AGND must be tied to DGND for audio.
+- Mono signal path: guitar into audio in LEFT (pin 16), amp from audio out LEFT (pin 18). Right channels unused. Verified working on the bench (2026-12-19).
+- Input buffer built and working on the breadboard (see "Input buffer as built"): MCP6022-I/P op-amp follower with 2 x 100 kohm bias. **MCP6022-I/P arrived 2026-12-19.** AGND must be tied to DGND for audio.
   Powered from **pin 38 (3V3D), not pin 21**: on the bench pin 21 (3V3A) read 4.08 V, while pin 38 read 3.19 V. Chip rated 2.5 to 5.5 V, but
   powering it from 3.3 V keeps its output within the Seed's audio input range. Step 1 passed (pin 8 = 3.19 V, pin 4 = 0 V). Pin 1 is the dot (lower-left when the text reads upright).
 - Display module is the **pin header, 4-wire SPI** version (not the ZIF flat cable). Needs female-to-male jumpers. Check solder jumpers J23/J24
@@ -60,7 +60,23 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free.
 - All five switch and LED pairs toggle, using the real Cenpek switches (2026-12-15).
 - CPU with all five effects on: about 52% average, 59.6% max (no audio input connected yet). Idle: 2.7%.
 - Jog wheel works on the final wiring. **Direction is reversed: anticlockwise moves the selection right.** Not yet flipped in code.
-- Not yet tested: plain press of the jog wheel, press-and-turn carrying an effect, lineup 1 firmware, display programs, anything with audio.
+- Audio through the whole chain works: guitar, buffer, Seed, amp (2026-12-19). Overdrive (switch 2) gives obvious distortion, reverb (switch 5) and delay audibly work.
+- CPU with audio, default lineup (average / max): idle 2.7 / 2.8; compressor 6.2 / 6.5; overdrive 8.1 / 8.5; chorus 10.1 / 10.7; delay 21.4 / 23.5;
+  reverb 17.0 / 23.6; all five on 52 / 57. About 40% headroom under the 80% target. Costs add up as expected. This is audio load only; re-measure when the screen is running.
+- Noise: a quiet high-pitched whine while powered from the laptop USB almost disappeared on a power bank, so it was a ground loop through the laptop, not the pedal.
+  Run the pedal from a phone charger or power bank, not a laptop. A floating (unplugged) input socket is noisier than with a guitar plugged in, which is normal.
+- Not yet tested: plain press of the jog wheel, press-and-turn carrying an effect, lineup 1 firmware, display programs.
+
+## Input buffer as built (breadboard)
+
+MCP6022-I/P, dot = pin 1 (lower-left with the writing upright; pins 1 to 4 along the bottom left to right, pins 8 to 5 along the top left to right).
+- Pin 8 to 3V3D (pin 38 strip). Pin 4 to the ground rail. Pins 5 to 7 (second op-amp) unused.
+- Bias: two 100 kohm resistors from 3V3D to ground, midpoint about 1.4 to 1.6 V. Midpoint feeds pin 3 through 1 Mohm.
+- Input: socket tip, through a 1 uF ceramic (marked 105), to pin 3. Socket sleeve to the ground rail.
+- Follower: pin 1 linked to pin 2. Pin 1 measured 1.58 V.
+- Output: pin 1, through a 10 uF ceramic, to Seed pin 16 (audio in left). Pin 17 (audio in right) is empty.
+- Seed pin 18 (audio out left) to the amp lead tip, lead sleeve to ground. Seed pin 20 (analog ground) tied to the ground rail.
+- Powered from 3V3D, not 3V3A: pin 21 read 4.08 V on the bench.
 
 ## How to flash and monitor
 
@@ -98,10 +114,15 @@ Design points:
 
 - Flip the jog wheel direction in code (one line) if wanted.
 - Run DisplayBringUp stages 0 to 4 in order when the screen arrives.
-- Build the input buffer, then test with a guitar.
 - Resolve the D20 clash. Obtain the LT7683 datasheet if needed.
 - Measure the Cenpek switches for the enclosure.
 - Feature ideas live in FEATURE_IDEAS.md.
+
+## Effect ideas
+
+- A Boss Metal Zone style effect (Eli uses one). Nothing in the repo models it. Closest parts: DistortionModule (gain, tone, "Multi Stage" clipping),
+  PEQ or GEQ for the scooped mids, and the noise gate. Options: chain three slots, or write one combined metal module with a fixed mid-scoop. Tune by ear.
+  A neural amp (NAM) capture of a Metal Zone is another route, but it costs far more CPU.
 
 ## Working preferences
 
