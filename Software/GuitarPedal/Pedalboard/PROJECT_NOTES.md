@@ -22,6 +22,7 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
   the selection; press-and-turn carries the effect along the row. This reorder behaviour is a stand-in for the touchscreen and will call the
   same SlotBoard move function. Adjusting a pedal's levels with the wheel is not built yet and needs the screen.
 - Effects are chosen from a menu compiled into the firmware (no runtime plugin loading, unlike the pi-Stomp). Order and on/off change while playing.
+- Bench power for playing: power bank USB-A to the screen cable, power bank USB-C to the Seed (C-to-C cable). Laptop only for flashing.
 - Mono signal path: guitar into audio in LEFT (pin 16), amp from audio out LEFT (pin 18). Right channels unused. Verified working on the bench (2026-12-19).
 - Input buffer built and working on the breadboard (see "Input buffer as built"): MCP6022-I/P op-amp follower with 2 x 100 kohm bias. **MCP6022-I/P arrived 2026-12-19.** AGND must be tied to DGND for audio.
   Powered from **pin 38 (3V3D), not pin 21**: on the bench pin 21 (3V3A) read 4.08 V, while pin 38 read 3.19 V. Chip rated 2.5 to 5.5 V, but
@@ -99,8 +100,8 @@ Wiring, screen header JP1 pin to Seed physical pin (count screen pins from the c
 - **Power:** the screen runs from its own 5 V supply (power bank, measured 5.13 V) with grounds joined. Order: flash with the power bank
   unplugged, then plug the power bank in, then press RESET. If the Seed starts before the screen has power, stage 4 setup fails (fast LED blink).
 - **Flashing the display programs:** they run from internal flash, so use the chip's own bootloader: unplug USB, **hold BOOT while plugging USB in**,
-  release, then flash.daisy.audio, File Upload, "DFU in FS Mode". This overwrites the Daisy bootloader. **The Seed currently has no Daisy bootloader
-  and no pedal firmware**: restore the bootloader (flasher's bootloader option) before flashing pedalboard.bin again.
+  release, then flash.daisy.audio, File Upload, "DFU in FS Mode". This overwrites the Daisy bootloader. Restored 2026-12-21: Daisy bootloader v6.4 (flash.daisy.audio Bootloader section, from the chip's own bootloader), then pedalboard.bin
+  (LINEUP=0) via the Daisy bootloader. Footswitches, overdrive and reverb confirmed working. Re-do these two steps after any display test program.
 - **Picture:** sharp, no flicker, no dead pixels, colours correct. Landscape was mirrored left to right with `LANDSCAPE_ROTATION 0`; **2 is correct** (now the default).
 - **Touch (GT911):** product ID 911, already landscape (X max 1280, Y max 400), 5 touches. Corners read (5, 15), (1246, 16), (14, 392), (1250, 386).
   Two fingers report n = 2. With the picture fixed, taps land directly under the finger. `TOUCH_SWAP_XY` stays 0.
@@ -231,7 +232,6 @@ Flashing with the PCB power scheme:
 ## Open items
 
 - Flip the jog wheel direction in code (one line) if wanted.
-- Restore the Daisy bootloader and pedal firmware on the Seed.
 - Measure CPU with the screen running, and for the pitch effects and CloudSeed.
 - Start the touchscreen UI (plan above).
 - Move the expression pedal off D20. Measure the display header pin height for the PCB socket.
