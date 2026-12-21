@@ -97,6 +97,30 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   candidate in its colour. Effects already in another slot are skipped; Empty sits between the end and the start. Let go: the effect is
   assigned (RequestAssign) and starts off. Sideways drag still moves a pedal, taps still toggle and open knobs. CloudSeed runs standalone.
   Memory with the whole menu: SRAM 75.6% (371,436 B), SDRAM 71.8%. Bin: pedalboard_reels.bin. Check CPU with pitch and CloudSeed.
+  Bench 2026-12-21: hard to pick an effect, and after a while touch stopped completely (footswitches still worked).
+  Likely cause: an I2C read failure was never treated as a lift, so the code waited for a finger forever, and an uncleared GT911
+  report stops its INT pulses. Fix (pedalboard_reels2.bin, untested): failed reads count towards the 300 ms lift timeout; 3 failures
+  in a row restart touch (TouchStart); a single status read every 5 s when idle catches a missed pulse. Reel now stays open after
+  you let go (more swipes carry on, 40 px per step, 20 px to start), the jog wheel turns it and a press confirms; it goes in 1.5 s
+  after the last move or on a tap. Footswitch redraws no longer paint over the reel preview.
+  Bench 2026-12-21 (reels2): better but still slow and hard to pick. Anthony's idea, now built (pedalboard_picker.bin, untested):
+  reels removed. Hold a finger still on a card's name band for 0.6 s: a full-screen picker opens ("SELECT PEDAL FOR SLOT n"),
+  8 x 4 tiles of every effect in menu order plus EMPTY, colour strip and group on each, current effect framed white, effects in
+  other slots greyed ("IN SLOT n") and not pickable. Tap a tile to put it in (starts off), CANCEL or a jog press closes. Touch
+  recovery from reels2 kept.
+  Bench 2026-12-21: picker took about 9 s to appear (each letter = many rectangles, each rectangle 12 register writes over slow
+  SPI). Fix (pedalboard_picker2.bin, untested): fill colour/corner registers are only rewritten when they change; the picker is
+  pre-drawn a tile at a time while idle into spare controller pages (2 = tiles, 3 = greyed tiles), and the board is saved to
+  page 4 while the picker is open, so opening and closing are just BTE copies. screen::DrawToPage / CopyRect added.
+- Effect menu trimmed (Anthony 2026-12-21): CloudSeed, SciFi and SpctDelay removed (too heavy on CPU). 28 effects left.
+  Memory now SRAM 66.0%, SDRAM 56.3%. Not yet measured and possibly heavy: GranDelay, PolyOctave, Pitch, IR (1024-tap FIR, about
+  50 M multiply-adds a second). Bin: pedalboard_picker3.bin.
+  Bench 2026-12-21, each on its own: GranDelay 16%, PolyOctave 36%, Pitch 11%, IR 22%. IR = 2 unnamed cab captures (Rhythm, Lead), 1024 taps.
+  Anthony 2026-12-21: IR (cab sim, doubles up with a real amp) and PolyOctave (36%) removed too. 26 effects left. Bin: pedalboard_picker4.bin.
+  Looper, Metronome and Tuner removed from the menu too (Anthony 2026-12-21; the tuner opens from a 4 s hold of the preset switch,
+  so it will need its own tuner instance then). 23 effects + EMPTY = 24 tiles, picker now 6 x 4 with a 16 x 32 font (FONT_LARGE,
+  tools/make_font.py). Memory: SRAM 63.1%, SDRAM 22.0%. Bin: pedalboard_picker5.bin, layout preview picker_preview.png.
+  "IN SLOT n" on greyed tiles now white (Anthony), name stays grey. Bin: pedalboard_picker6.bin.
 
 ## Input buffer as built (breadboard)
 

@@ -1,7 +1,8 @@
 """Generate screen_font.h: a 1-bit monospaced font (ASCII 32..126) for the pedal screen.
 
 Usage: python3 make_font.py /path/to/DejaVuSansMono-Bold.ttf ../screen_font.h
-Writes two sizes: FONT_* (12 x 20, for names) and FONT_SMALL_* (7 x 13, for knob labels).
+Writes three sizes: FONT_* (12 x 20, for names), FONT_SMALL_* (7 x 13, for knob labels) and
+FONT_LARGE_* (16 x 32, for the pedal picker).
 DejaVu fonts are under the Bitstream Vera / DejaVu licence, which allows embedding.
 Each glyph is FONT_H rows; each row is a uint16_t with bit (FONT_W-1-x) set for pixel x.
 """
@@ -24,7 +25,7 @@ def render(W, H, SIZE, prefix):
             for x in range(W):
                 if im.getpixel((x, y)) >= 128:
                     v |= 1 << (W - 1 - x)
-            rows.append("0x%03X" % v)
+            rows.append(("0x%04X" if W > 12 else "0x%03X") % v)
         lines.append("    {%s}, // '%s'" % (", ".join(rows), chr(c) if c != 92 else "backslash"))
     return ("static const int %s_W = %d;\nstatic const int %s_H = %d;\n\n" % (prefix, W, prefix, H)
             + "static const uint16_t %s_GLYPHS[95][%d] = {\n%s\n};\n\n" % (prefix, H, "\n".join(lines)))
@@ -35,3 +36,4 @@ with open(sys.argv[2], "w") as f:
     f.write("#pragma once\n#include <stdint.h>\n\n")
     f.write(render(12, 20, 18, "FONT"))
     f.write(render(7, 13, 11, "FONT_SMALL"))
+    f.write(render(16, 32, 26, "FONT_LARGE"))

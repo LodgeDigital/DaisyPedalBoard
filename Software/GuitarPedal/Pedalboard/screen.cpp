@@ -230,20 +230,41 @@ static bool LtInit()
 }
 
 // ---- drawing: filled rectangles in PORTRAIT coordinates, via the controller's engine
+// Every register write is two slow SPI exchanges, and text is drawn as many small rectangles, so the
+// colour and corner registers remember what they hold and are only written when the value changes.
+// Nothing else in this driver writes 0x68-0x6F or 0xD2-0xD4. Forgotten on Init() (controller reset).
+static uint8_t s_regShadow[256];
+static bool    s_regKnown[256];
+
+static void RegWriteCached(uint8_t reg, uint8_t v)
+{
+    if(s_regKnown[reg] && s_regShadow[reg] == v)
+        return;
+    RegWrite(reg, v);
+    s_regShadow[reg] = v;
+    s_regKnown[reg]  = true;
+}
+
+static void ForgetRegisters()
+{
+    for(bool& k : s_regKnown)
+        k = false;
+}
+
 static void SetColor565(uint16_t c)
 {
-    RegWrite(0xD2, c >> 8);
-    RegWrite(0xD3, (uint8_t)(c >> 3));
-    RegWrite(0xD4, (uint8_t)(c << 3));
+    RegWriteCached(0xD2, c >> 8);
+    RegWriteCached(0xD3, (uint8_t)(c >> 3));
+    RegWriteCached(0xD4, (uint8_t)(c << 3));
 }
 
 static void FillPortrait(uint16_t x0, uint16_t y0, uint16_t x1, uint16_t y1, uint16_t color)
 {
     SetColor565(color);
-    RegWrite(0x68, x0); RegWrite(0x69, x0 >> 8);
-    RegWrite(0x6A, y0); RegWrite(0x6B, y0 >> 8);
-    RegWrite(0x6C, x1); RegWrite(0x6D, x1 >> 8);
-    RegWrite(0x6E, y1); RegWrite(0x6F, y1 >> 8);
+    RegWriteCached(0x68, x0); RegWriteCached(0x69, x0 >> 8);
+    RegWriteCached(0x6A, y0); RegWriteCached(0x6B, y0 >> 8);
+    RegWriteCached(0x6C, x1); RegWriteCached(0x6D, x1 >> 8);
+    RegWriteCached(0x6E, y1); RegWriteCached(0x6F, y1 >> 8);
     RegWrite(0x76, 0xE0); // start filled square
     WaitStatusClear(0x08, 200); // drawing engine busy
 }
@@ -418,6 +439,7 @@ static int TouchRead(uint16_t& x, uint16_t& y)
 // ---------------------------------------------------------------- public API
 static const uint32_t kPageBytes = (uint32_t)PORTRAIT_W * PORTRAIT_H * 2; // 16 bpp
 static const uint32_t kOffscreen = kPageBytes;                            // page 1 (page 0 is shown)
+static uint32_t PageAddress(int page) { return (uint32_t)page * kPageBytes; } // 16 MB holds 16 pages
 
 static void SetCanvas(uint32_t address)
 {
@@ -439,6 +461,7 @@ bool Init()
         LtInitSpi();
         s_pinsDone = true;
     }
+    ForgetRegisters();
     SsdReset();
     SsdInit();
     LtHwReset();
@@ -527,31 +550,42 @@ static void Reg16(uint8_t reg, uint16_t v)
     RegWrite(reg + 1, v >> 8);
 }
 
-void EndOffscreen(int x0, int y0, int x1, int y1)
+void DrawToPage(int page)
 {
-    if(!SCREEN_OFFSCREEN || !s_ready)
+    if(s_ready && page >= 0 && page < kPages)
+        SetCanvas(PageAddress(page));
+}
+
+void CopyRect(int srcPage, int x0, int y0, int x1, int y1, int dstPage, int dx, int dy)
+{
+    if(!s_ready || srcPage < 0 || srcPage >= kPages || dstPage < 0 || dstPage >= kPages)
         return;
-    SetCanvas(0);
     if(x0 < 0) x0 = 0;
     if(y0 < 0) y0 = 0;
     if(x1 > LAND_W - 1) x1 = LAND_W - 1;
     if(y1 > LAND_H - 1) y1 = LAND_H - 1;
     if(x1 < x0 || y1 < y0)
         return;
-    uint16_t ax, ay, bx, by;
+    const int dx1 = dx + (x1 - x0), dy1 = dy + (y1 - y0);
+    if(dx < 0 || dy < 0 || dx1 > LAND_W - 1 || dy1 > LAND_H - 1)
+        return;
+    uint16_t ax, ay, bx, by, cx, cy, ex, ey;
     ToPortrait(x0, y0, ax, ay);
     ToPortrait(x1, y1, bx, by);
-    const uint16_t px = ax < bx ? ax : bx, py = ay < by ? ay : by;
+    ToPortrait(dx, dy, cx, cy);
+    ToPortrait(dx1, dy1, ex, ey);
+    const uint16_t sx = ax < bx ? ax : bx, sy = ay < by ? ay : by;
+    const uint16_t tx = cx < ex ? cx : ex, ty = cy < ey ? cy : ey;
     const uint16_t w = (ax < bx ? bx - ax : ax - bx) + 1, h = (ay < by ? by - ay : ay - by) + 1;
 
-    Reg32(0x93, kOffscreen);  // source 0: the off-screen page
+    Reg32(0x93, PageAddress(srcPage)); // source 0
     Reg16(0x97, PORTRAIT_W);
-    Reg16(0x99, px);
-    Reg16(0x9B, py);
-    Reg32(0xA7, 0);           // destination: the visible page
+    Reg16(0x99, sx);
+    Reg16(0x9B, sy);
+    Reg32(0xA7, PageAddress(dstPage)); // destination
     Reg16(0xAB, PORTRAIT_W);
-    Reg16(0xAD, px);
-    Reg16(0xAF, py);
+    Reg16(0xAD, tx);
+    Reg16(0xAF, ty);
     Reg16(0xB1, w);
     Reg16(0xB3, h);
     RegWrite(0x92, 0x25);     // 16 bpp source 0, source 1 and destination
@@ -561,6 +595,14 @@ void EndOffscreen(int x0, int y0, int x1, int y1)
     while(RegRead(0x90) & 0x10)
         if(System::GetNow() - t0 > 100)
             break;
+}
+
+void EndOffscreen(int x0, int y0, int x1, int y1)
+{
+    if(!SCREEN_OFFSCREEN || !s_ready)
+        return;
+    SetCanvas(0);
+    CopyRect(1, x0, y0, x1, y1, 0, x0 < 0 ? 0 : x0, y0 < 0 ? 0 : y0);
 }
 
 struct FontInfo
@@ -585,9 +627,8 @@ int TextWidth(const char* text, int scale, bool small)
 }
 
 // Each glyph row is drawn as runs of lit pixels, one filled rectangle per run.
-void Text(int x, int y, const char* text, int scale, uint16_t color, bool small)
+static void DrawText(const FontInfo& f, int x, int y, const char* text, int scale, uint16_t color)
 {
-    const FontInfo f = GetFont(small);
     for(; *text; text++, x += f.w * scale)
     {
         int c = (unsigned char)*text;
@@ -611,6 +652,26 @@ void Text(int x, int y, const char* text, int scale, uint16_t color, bool small)
             }
         }
     }
+}
+
+void Text(int x, int y, const char* text, int scale, uint16_t color, bool small)
+{
+    DrawText(GetFont(small), x, y, text, scale, color);
+}
+
+static const FontInfo kLargeFont = {FONT_LARGE_W, FONT_LARGE_H, &FONT_LARGE_GLYPHS[0][0]};
+
+int TextLargeWidth(const char* text)
+{
+    int n = 0;
+    while(text[n])
+        n++;
+    return n * FONT_LARGE_W;
+}
+
+void TextLargeCentered(int cx, int y, const char* text, uint16_t color)
+{
+    DrawText(kLargeFont, cx - TextLargeWidth(text) / 2, y, text, 1, color);
 }
 
 void TextCentered(int cx, int y, const char* text, int scale, uint16_t color, bool small)

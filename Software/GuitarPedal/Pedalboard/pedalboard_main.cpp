@@ -74,10 +74,11 @@ static void QueueParamChange(BaseEffectModule *effect, int param, float magnitud
     paramHead.store(head + 1, std::memory_order_release);
 }
 
-// While the knob slider is open the jog wheel adjusts the value instead of moving the selection.
-static std::atomic<bool> sliderOpen{false};
-static std::atomic<int> sliderJogSteps{0};
-static std::atomic<bool> sliderJogPressed{false};
+// While the knob slider or the pedal picker is open, the jog wheel works the screen instead of moving
+// the selection: the callback passes its clicks and presses to the main loop.
+static std::atomic<bool> jogToScreen{false};
+static std::atomic<int> screenJogSteps{0};
+static std::atomic<bool> screenJogPressed{false};
 
 static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size) {
     cpuLoad.OnBlockStart();
@@ -102,12 +103,12 @@ static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer
     paramTail.store(tail, std::memory_order_release);
 
     // Jog wheel: turn to select, press and turn to carry the selected effect along the row.
-    // With the knob slider open, turning adjusts the value and a press closes the slider.
+    // With the knob slider or the picker open, the screen gets the turns and presses instead.
     Encoder &wheel = hardware.encoders[GuitarPedalBoard::kJogWheelIndex];
-    if (sliderOpen.load(std::memory_order_relaxed)) {
-        sliderJogSteps.fetch_add(wheel.Increment());
+    if (jogToScreen.load(std::memory_order_relaxed)) {
+        screenJogSteps.fetch_add(wheel.Increment());
         if (wheel.RisingEdge()) {
-            sliderJogPressed.store(true);
+            screenJogPressed.store(true);
         }
         jog.Update(0, false, size, board);
     } else {
@@ -208,7 +209,7 @@ int main(void) {
     startingEffects[4]->SetParameterAsMagnitude(ReverbModule::MIX, 0.3f);
 #endif
 
-    // Heavy effects (CloudSeed) run on their own: while one is on, the others are faded out and skipped.
+    // Heavy effects (none in the menu at the moment) run on their own: while one is on, the others are faded out and skipped.
     for (int i = 0; i < effect_menu::Count(); i++) {
         if (effect_menu::IsStandalone(effect_menu::Get(i))) {
             board.SetStandalone(effect_menu::Get(i));
@@ -240,43 +241,24 @@ int main(void) {
     //  - tap a knob: the slider bar opens across the top for that knob (drag the track, tap - / +,
     //    or turn the jog wheel; DONE, a jog press or 5 s without a change closes it);
     //  - tap a card from the name band down: switch that pedal on or off, like its footswitch;
-    //  - touch one card and lift off over another: move that pedal there (the others slide along);
-    //  - swipe a card up or down: click through the effect list like a fruit-machine reel (one step per
-    //    50 pixels, skipping effects already in another slot); the new effect goes in when you let go.
+    //  - hold a finger on a card's name band (kHoldMs): the pedal picker covers the screen; tap a pedal
+    //    to put it in that slot (it starts switched off), EMPTY to clear the slot, or CANCEL;
+    //  - touch one card and lift off over another: move that pedal there (the others slide along).
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
-    enum class TouchTarget { None, Card, Knob, Track, SliderButton };
+    // If the panel stops answering (I2C errors), touch is restarted rather than left dead.
+    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Consumed };
+    constexpr uint32_t kHoldMs = 600;
     uint32_t lastTouchPoll = 0;
     uint32_t lastTouchReport = 0;
+    uint32_t lastTouchCheck = 0;
+    uint32_t lastTouchRestart = 0;
+    uint32_t touchDownTime = 0;
+    int touchFailures = 0;
     TouchTarget touchTarget = TouchTarget::None;
-    int touchStartSlot = -1, touchStartKnob = -1;
+    int touchStartSlot = -1, touchStartKnob = -1, touchStartPick = PedalView::kPickNone;
     int touchLastX = 0, touchLastY = 0;
     int touchStartX = 0, touchStartY = 0;
-    enum class Gesture { Undecided, Reel, Drag };
-    Gesture gesture = Gesture::Undecided;
-    int reelBase = -1;      // menu index of the slot's effect when the swipe began (-1 = Empty)
-    int reelCandidate = -1; // menu index on offer now (-1 = Empty)
-    int reelShownSteps = 0;
-
-    // Step through the menu (with Empty at the end of the loop), skipping effects in other slots.
-    auto reelStep = [&](int index, int direction, int slot) {
-        const int count = effect_menu::Count();
-        for (int tries = 0; tries <= count; tries++) {
-            index += direction;
-            if (index >= count) {
-                index = -1;
-            } else if (index < -1) {
-                index = count - 1;
-            }
-            if (index == -1) {
-                return index;
-            }
-            const int at = board.FindEffect(effect_menu::Get(index));
-            if (at < 0 || at == slot) {
-                return index;
-            }
-        }
-        return index;
-    };
+    bool touchMoved = false; // moved more than a wobble since it went down
     bool fingerDown = false;
     uint32_t lastSliderUse = 0;
     constexpr uint32_t kSliderIdleCloseMs = 5000;
@@ -285,6 +267,7 @@ int main(void) {
         QueueParamChange(view.SliderEffect(), view.SliderParam(), value);
         lastSliderUse = System::GetNow();
     };
+    auto jogSelection = [&]() { return jog.IsAwake() ? jog.Selected() : -1; };
 
     while (1) {
         const uint32_t now = System::GetNow();
@@ -292,7 +275,8 @@ int main(void) {
             screenTried = true;
             if (screen::Init()) {
                 hardware.seed.PrintLine("screen ready");
-                view.DrawAll(board, (jog.IsAwake() ? jog.Selected() : -1), cpuLoad.GetAvgCpuLoad());
+                view.ForgetPicker();
+                view.DrawAll(board, jogSelection(), cpuLoad.GetAvgCpuLoad());
                 hardware.seed.PrintLine(screen::TouchStart() ? "touch ready" : "touch not answering");
             } else {
                 hardware.seed.PrintLine("screen not answering (powered?), retrying");
@@ -300,58 +284,63 @@ int main(void) {
             lastScreenTry = System::GetNow();
         }
 
+        // Every 5 s with no finger down, look once for a report the panel flagged but whose pulse was
+        // missed: the GT911 sends no more pulses until a ready report is read and cleared.
+        bool touchCheck = false;
+        if (screen::Ready() && !fingerDown && now - lastTouchCheck >= 5000) {
+            lastTouchCheck = now;
+            touchCheck = true;
+        }
         const bool touchEvent = screen::Ready() && screen::TouchEvent();
-        if (touchEvent || (fingerDown && now - lastTouchPoll >= 25)) {
+        if (touchEvent || touchCheck || (fingerDown && now - lastTouchPoll >= 25)) {
             lastTouchPoll = now;
             int x = 0, y = 0;
             int fingers = screen::ReadTouch(x, y);
+            if (fingers == -1) {
+                // The panel didn't answer. A few in a row: restart it (reset, I2C and interrupt set up again).
+                touchFailures++;
+                if (touchFailures >= 3 && now - lastTouchRestart > 1000) {
+                    lastTouchRestart = now;
+                    hardware.seed.PrintLine(screen::TouchStart() ? "touch restarted" : "touch restart failed");
+                    touchFailures = 0;
+                }
+            } else {
+                touchFailures = 0;
+            }
             if (fingers > 0) {
                 if (!fingerDown) {
                     // Finger down: decide what it is aimed at.
                     fingerDown = true;
+                    touchDownTime = now;
+                    touchMoved = false;
                     touchStartX = x;
                     touchStartY = y;
-                    gesture = Gesture::Undecided;
-                    reelShownSteps = 0;
-                    touchStartSlot = PedalView::SlotAt(x, y);
-                    touchStartKnob = view.KnobAt(board, touchStartSlot, x, y);
-                    const PedalView::SliderHit hit = view.SliderHitAt(x, y);
-                    if (hit == PedalView::SliderHit::Track) {
-                        touchTarget = TouchTarget::Track;
-                    } else if (hit != PedalView::SliderHit::None) {
-                        touchTarget = TouchTarget::SliderButton;
-                    } else if (touchStartKnob >= 0) {
-                        touchTarget = TouchTarget::Knob;
-                    } else if (touchStartSlot >= 0) {
-                        touchTarget = TouchTarget::Card;
+                    touchStartSlot = -1;
+                    touchStartKnob = -1;
+                    touchStartPick = PedalView::kPickNone;
+                    if (view.PickerOpen()) {
+                        touchTarget = TouchTarget::Picker;
+                        touchStartPick = view.PickerHitAt(board, x, y);
                     } else {
-                        touchTarget = TouchTarget::None;
-                    }
-                }
-                // On a card: decide between a reel swipe (mostly vertical) and a drag (mostly sideways).
-                if ((touchTarget == TouchTarget::Card || touchTarget == TouchTarget::Knob) && gesture == Gesture::Undecided) {
-                    const int dx = x - touchStartX, dy = y - touchStartY;
-                    const int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
-                    if (ady > 30 && ady > adx) {
-                        gesture = Gesture::Reel;
-                        reelBase = effect_menu::IndexOf(board.GetEffectAt(touchStartSlot));
-                        reelCandidate = reelBase;
-                    } else if (adx > 30) {
-                        gesture = Gesture::Drag;
-                    }
-                }
-                if (gesture == Gesture::Reel) {
-                    const int steps = -(y - touchStartY) / 50; // swipe up = next
-                    if (steps != reelShownSteps) {
-                        int index = reelBase;
-                        const int direction = steps > 0 ? 1 : -1;
-                        for (int i = 0; i < (steps > 0 ? steps : -steps); i++) {
-                            index = reelStep(index, direction, touchStartSlot);
+                        touchStartSlot = PedalView::SlotAt(x, y);
+                        touchStartKnob = view.KnobAt(board, touchStartSlot, x, y);
+                        const PedalView::SliderHit hit = view.SliderHitAt(x, y);
+                        if (hit == PedalView::SliderHit::Track) {
+                            touchTarget = TouchTarget::Track;
+                        } else if (hit != PedalView::SliderHit::None) {
+                            touchTarget = TouchTarget::SliderButton;
+                        } else if (touchStartKnob >= 0) {
+                            touchTarget = TouchTarget::Knob;
+                        } else if (touchStartSlot >= 0) {
+                            touchTarget = TouchTarget::Card;
+                        } else {
+                            touchTarget = TouchTarget::None;
                         }
-                        reelCandidate = index;
-                        reelShownSteps = steps;
-                        view.ShowReel(touchStartSlot, effect_menu::Get(index), index < 0 ? "" : effect_menu::Group(index));
                     }
+                }
+                const int dx = x - touchStartX, dy = y - touchStartY;
+                if (dx * dx + dy * dy > 25 * 25) {
+                    touchMoved = true;
                 }
                 if (touchTarget == TouchTarget::Track && view.SliderOpen()) {
                     const float value = view.TrackValueAt(x);
@@ -362,8 +351,8 @@ int main(void) {
                 }
                 touchLastX = x;
                 touchLastY = y;
-            } else if (fingers == -2 && fingerDown && now - lastTouchReport > 300) {
-                // No report for a while with a finger supposedly down: treat it as lifted.
+            } else if (fingers < 0 && fingerDown && now - lastTouchReport > 300) {
+                // No report (or no answer) for a while with a finger supposedly down: treat it as lifted.
                 fingers = 0;
             }
             if (fingers > 0) {
@@ -374,6 +363,20 @@ int main(void) {
                 fingerDown = false;
                 const int endSlot = PedalView::SlotAt(touchLastX, touchLastY);
                 switch (touchTarget) {
+                case TouchTarget::Picker: {
+                    // Lifted on the same choice it went down on.
+                    const int pick = view.PickerHitAt(board, touchLastX, touchLastY);
+                    if (pick != PedalView::kPickNone && pick == touchStartPick) {
+                        if (pick != PedalView::kPickCancel) {
+                            BaseEffectModule *chosen = effect_menu::Get(pick);
+                            if (chosen != board.GetEffectAt(view.PickerSlot())) {
+                                board.RequestAssign(view.PickerSlot(), chosen);
+                            }
+                        }
+                        view.ClosePicker(board, jogSelection());
+                    }
+                    break;
+                }
                 case TouchTarget::SliderButton:
                     switch (view.SliderHitAt(touchLastX, touchLastY)) {
                     case PedalView::SliderHit::Minus:
@@ -391,20 +394,14 @@ int main(void) {
                     break;
                 case TouchTarget::Knob:
                 case TouchTarget::Card:
-                    if (gesture == Gesture::Reel) {
-                        // The reel stopped: put the effect on offer into the slot (it starts switched off).
-                        if (reelCandidate != reelBase) {
-                            board.RequestAssign(touchStartSlot, effect_menu::Get(reelCandidate));
-                        }
-                        view.EndReel(touchStartSlot);
-                    } else if (endSlot == touchStartSlot && gesture == Gesture::Undecided) {
+                    if (endSlot == touchStartSlot && !touchMoved) {
                         if (touchTarget == TouchTarget::Knob) {
                             view.OpenSlider(board, touchStartSlot, touchStartKnob);
                             lastSliderUse = now;
                         } else if (PedalView::IsSwitchArea(touchLastY)) {
                             pendingTouchToggles.fetch_or((uint8_t)(1 << touchStartSlot));
                         }
-                    } else if (endSlot >= 0) {
+                    } else if (endSlot >= 0 && endSlot != touchStartSlot) {
                         board.RequestMove(touchStartSlot, endSlot);
                     }
                     break;
@@ -415,11 +412,25 @@ int main(void) {
             }
         }
 
-        // Jog wheel while the slider is open: 1% per click (one bin for a choice). Clockwise turns up;
-        // the wheel's counts run the other way (see Test log), hence the minus.
-        sliderOpen.store(view.SliderOpen());
-        const int jogSteps = sliderJogSteps.exchange(0);
-        if (view.SliderOpen()) {
+        // Holding still on a name band opens the picker for that slot while the finger is still down;
+        // the rest of that touch is ignored, so lifting off doesn't also pick something.
+        if (fingerDown && touchTarget == TouchTarget::Card && !touchMoved && now - touchDownTime >= kHoldMs &&
+            PedalView::IsNameBand(touchStartY) && PedalView::SlotAt(touchLastX, touchLastY) == touchStartSlot) {
+            view.OpenPicker(board, touchStartSlot);
+            touchTarget = TouchTarget::Consumed;
+        }
+
+        // The jog wheel belongs to the screen while the slider or the picker is open (the audio callback
+        // then hands over its clicks). Clockwise turns up; the wheel's counts run the other way
+        // (see Test log), hence the minus. A press closes the slider or cancels the picker.
+        jogToScreen.store(view.SliderOpen() || view.PickerOpen());
+        const int jogSteps = screenJogSteps.exchange(0);
+        const bool jogPressed = screenJogPressed.exchange(false);
+        if (view.PickerOpen()) {
+            if (jogPressed) {
+                view.ClosePicker(board, jogSelection());
+            }
+        } else if (view.SliderOpen()) {
             if (jogSteps != 0) {
                 const int direction = jogSteps > 0 ? -1 : 1;
                 for (int i = 0; i < (jogSteps > 0 ? jogSteps : -jogSteps); i++) {
@@ -427,15 +438,17 @@ int main(void) {
                 }
                 sendSliderValue(view.SliderValue());
             }
-            if (sliderJogPressed.exchange(false) || (!fingerDown && now - lastSliderUse > kSliderIdleCloseMs)) {
+            if (jogPressed || (!fingerDown && now - lastSliderUse > kSliderIdleCloseMs)) {
                 view.CloseSlider();
             }
-        } else {
-            sliderJogPressed.store(false);
         }
 
         if (screen::Ready()) {
-            view.Update(board, (jog.IsAwake() ? jog.Selected() : -1));
+            view.Update(board, jogSelection());
+            // While nothing is being touched, draw the picker ahead of time, one piece per pass.
+            if (!fingerDown && !view.PickerOpen()) {
+                view.PreparePickerStep();
+            }
         }
         if (now - lastCpu >= 500) {
             lastCpu = now;

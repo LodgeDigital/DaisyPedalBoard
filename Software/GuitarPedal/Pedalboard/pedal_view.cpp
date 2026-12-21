@@ -1,5 +1,6 @@
 #include "pedal_view.h"
 #include "screen.h"
+#include "effect_menu.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -63,6 +64,7 @@ constexpr uint16_t kPlate = Rgb(150, 150, 150);
 constexpr uint16_t kPlateGroove = Rgb(95, 95, 95);
 constexpr uint16_t kPanel = Rgb(35, 35, 35);
 constexpr uint16_t kButton = Rgb(70, 70, 70);
+constexpr uint16_t kGreyedName = Rgb(85, 85, 85); // picker: a pedal already in another slot
 
 // Card layout (landscape pixels)
 constexpr int kMargin = 16;
@@ -291,7 +293,7 @@ void PedalView::DrawCpu(float cpuAvg) {
     // Whole percent only, and only when it changes: every redraw is a burst of SPI traffic,
     // which the breadboard wiring couples into the audio as a faint tick.
     m_cpuLast = cpuAvg;
-    if (m_slider.open) {
+    if (m_slider.open || m_picker.open) {
         return;
     }
     const int percent = (int)(cpuAvg * 100.0f + 0.5f);
@@ -376,6 +378,9 @@ void PedalView::DrawAll(SlotBoard &board, int selected, float cpuAvg) {
 }
 
 void PedalView::Update(SlotBoard &board, int selected) {
+    if (m_picker.open) {
+        return; // the picker covers the board; ClosePicker() redraws it
+    }
     // A slider whose effect has left the board closes itself.
     if (m_slider.open && board.FindEffect(m_slider.effect) < 0) {
         CloseSlider();
@@ -419,33 +424,160 @@ void PedalView::Update(SlotBoard &board, int selected) {
     }
 }
 
-void PedalView::ShowReel(int slot, BaseEffectModule *candidate, const char *group) {
+// ---------------------------------------------------------------- pedal picker (full screen)
+
+namespace {
+constexpr int kPickTitleBottom = 56;
+constexpr int kCancelX0 = 1110, kCancelX1 = 1264, kCancelY0 = 8, kCancelY1 = 50;
+constexpr int kPickCols = 6, kPickRows = 4;
+constexpr int kPickX0 = 16, kPickY0 = 66, kPickX1 = 1264, kPickY1 = 392, kPickGap = 8;
+constexpr int kTileW = (kPickX1 - kPickX0 - (kPickCols - 1) * kPickGap) / kPickCols; // 201
+constexpr int kTileH = (kPickY1 - kPickY0 - (kPickRows - 1) * kPickGap) / kPickRows; // 75
+int TileX(int tile) { return kPickX0 + (tile % kPickCols) * (kTileW + kPickGap); }
+int TileY(int tile) { return kPickY0 + (tile / kPickCols) * (kTileH + kPickGap); }
+// Tiles: every menu effect in menu order, then Empty.
+int TileCount() {
+    const int n = effect_menu::Count() + 1;
+    return n < kPickCols * kPickRows ? n : kPickCols * kPickRows;
+}
+int TileEntry(int tile) { return tile == TileCount() - 1 ? -1 : tile; } // menu index, -1 = Empty
+} // namespace
+
+// The picker is slow to draw (every letter is many small rectangles over SPI), so it is drawn once,
+// a tile at a time while nothing else is happening, into spare pages of the screen's memory: page 2
+// holds every tile as normal, page 3 every tile greyed out ("IN SLOT" with the number added later).
+// Opening the picker then only copies pages on the controller. Page 4 keeps the board underneath.
+namespace {
+constexpr int kPickerPage = 2;
+constexpr int kPickerGreyPage = 3;
+constexpr int kBoardSavePage = 4;
+const char kPickTitle[] = "SELECT PEDAL FOR SLOT ";
+constexpr int kTitleY = 14;
+const char kInSlot[] = "IN SLOT ";
+
+int InSlotX(int tile) { // left edge of "IN SLOT n", centred like the other tile text
+    const int tcx = TileX(tile) + kTileW / 2 + 6;
+    return tcx - screen::TextWidth("IN SLOT 0", 1, true) / 2;
+}
+
+void DrawTile(int tile, bool grey) {
+    const int entry = TileEntry(tile);
+    BaseEffectModule *effect = effect_menu::Get(entry);
+    const Look &look = LookFor(effect);
+    const int x0 = TileX(tile), y0 = TileY(tile), x1 = x0 + kTileW - 1, y1 = y0 + kTileH - 1;
+    const int tcx = (x0 + x1) / 2 + 6;
+    screen::Fill(x0, y0, x1, y1, kPanel);
+    screen::Fill(x0 + 3, y0 + 3, x0 + 12, y1 - 3, grey ? Dim(look.color) : look.color);
+    char name[24] = "EMPTY";
+    if (effect != nullptr) {
+        Upper(name, sizeof(name), effect->GetName());
+    }
+    if (grey) {
+        screen::Text(InSlotX(tile), y0 + 8, kInSlot, 1, screen::kWhite, true);
+    } else if (entry >= 0) {
+        char group[16];
+        Upper(group, sizeof(group), effect_menu::Group(entry));
+        screen::TextCentered(tcx, y0 + 8, group, 1, screen::kGrey, true);
+    }
+    screen::TextLargeCentered(tcx, y0 + 30, name, grey ? kGreyedName : screen::kWhite);
+}
+} // namespace
+
+bool PedalView::PreparePickerStep() {
+    const int tiles = TileCount();
+    const int step = m_pickerPrepared;
+    if (step > 2 * tiles) {
+        return false; // all done
+    }
+    if (step == 0) {
+        // Backgrounds, title (without the slot number) and CANCEL.
+        screen::DrawToPage(kPickerGreyPage);
+        screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
+        screen::DrawToPage(kPickerPage);
+        screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
+        screen::Text(kMargin, kTitleY, kPickTitle, 2, screen::kWhite);
+        screen::Fill(kCancelX0, kCancelY0, kCancelX1, kCancelY1, kButton);
+        screen::TextCentered((kCancelX0 + kCancelX1) / 2, kCancelY0 + 11, "CANCEL", 1, screen::kWhite);
+    } else if (step <= tiles) {
+        screen::DrawToPage(kPickerPage);
+        DrawTile(step - 1, false);
+    } else {
+        screen::DrawToPage(kPickerGreyPage);
+        DrawTile(step - 1 - tiles, true);
+    }
+    screen::DrawToPage(0);
+    m_pickerPrepared++;
+    return true;
+}
+
+void PedalView::OpenPicker(SlotBoard &board, int slot) {
     if (slot < 0 || slot >= SlotBoard::kSlotCount) {
         return;
     }
-    const int x0 = SlotX(slot), x1 = x0 + kSlotW - 1, cx = (x0 + x1) / 2;
-    char name[24] = "EMPTY";
-    if (candidate != nullptr) {
-        Upper(name, sizeof(name), candidate->GetName());
+    if (m_slider.open) {
+        CloseSlider();
+        Update(board, -1); // put the title back before the board is saved
     }
-    char groupText[24];
-    Upper(groupText, sizeof(groupText), group);
-    const Look &look = LookFor(candidate);
-    screen::BeginOffscreen();
-    screen::Fill(x0, kBandTop - 22, x1, kBandBottom + 4, screen::kWhite);
-    screen::Fill(x0 + 3, kBandTop - 19, x1 - 3, kBandBottom + 1, screen::kBlack);
-    screen::Fill(x0 + 3, kBandTop - 19, x0 + 12, kBandBottom + 1, look.color); // colour tab of the pedal on offer
-    screen::Fill(x1 - 12, kBandTop - 19, x1 - 3, kBandBottom + 1, look.color);
-    screen::TextCentered(cx, kBandTop - 16, groupText, 1, screen::kGrey, true);
-    const bool big = screen::TextWidth(name, 2) <= kSlotW - 36;
-    screen::TextCentered(cx, big ? kBandTop + 6 : kBandTop + 14, name, big ? 2 : 1, look.color);
-    screen::EndOffscreen(x0, kBandTop - 22, x1, kBandBottom + 4);
+    while (PreparePickerStep()) {
+        // Only right after start-up: finish the picture first (slow, once).
+    }
+    m_picker.open = true;
+    m_picker.slot = slot;
+    const int current = effect_menu::IndexOf(board.GetEffectAt(slot));
+
+    screen::CopyRect(0, 0, 0, screen::kWidth - 1, screen::kHeight - 1, kBoardSavePage, 0, 0);
+    screen::CopyRect(kPickerPage, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 1, 0, 0);
+    screen::DrawToPage(1);
+    char digit[12];
+    snprintf(digit, sizeof(digit), "%d", slot + 1);
+    screen::Text(kMargin + screen::TextWidth(kPickTitle, 2), kTitleY, digit, 2, screen::kWhite);
+    for (int tile = 0; tile < TileCount(); tile++) {
+        const int entry = TileEntry(tile);
+        const int x0 = TileX(tile), y0 = TileY(tile), x1 = x0 + kTileW - 1, y1 = y0 + kTileH - 1;
+        BaseEffectModule *effect = effect_menu::Get(entry);
+        const int at = board.FindEffect(effect);
+        if (effect != nullptr && at >= 0 && at != slot) {
+            screen::CopyRect(kPickerGreyPage, x0, y0, x1, y1, 1, x0, y0);
+            snprintf(digit, sizeof(digit), "%d", at + 1);
+            screen::Text(InSlotX(tile) + screen::TextWidth(kInSlot, 1, true), y0 + 8, digit, 1, screen::kWhite, true);
+        }
+        if (entry == current) {
+            screen::Frame(x0, y0, x1, y1, 3, screen::kWhite);
+        }
+    }
+    screen::DrawToPage(0);
+    screen::CopyRect(1, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
 }
 
-void PedalView::EndReel(int slot) {
-    if (slot >= 0 && slot < SlotBoard::kSlotCount) {
-        m_drawn[slot].valid = false;
+void PedalView::ClosePicker(SlotBoard &board, int selected) {
+    if (!m_picker.open) {
+        return;
     }
+    m_picker.open = false;
+    // Put the saved board back; Update() then redraws only what changed (the new pedal).
+    screen::CopyRect(kBoardSavePage, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+    Update(board, selected);
+}
+
+int PedalView::PickerHitAt(SlotBoard &board, int x, int y) const {
+    if (!m_picker.open) {
+        return kPickNone;
+    }
+    if (x >= kCancelX0 - 8 && x <= kCancelX1 + 8 && y >= 0 && y <= kCancelY1 + 6) {
+        return kPickCancel;
+    }
+    for (int tile = 0; tile < TileCount(); tile++) {
+        const int x0 = TileX(tile), y0 = TileY(tile);
+        if (x >= x0 - kPickGap / 2 && x < x0 + kTileW + kPickGap / 2 && y >= y0 - kPickGap / 2 && y < y0 + kTileH + kPickGap / 2) {
+            const int entry = TileEntry(tile);
+            const int at = board.FindEffect(effect_menu::Get(entry));
+            if (entry >= 0 && at >= 0 && at != m_picker.slot) {
+                return kPickNone; // already in another slot
+            }
+            return entry;
+        }
+    }
+    return kPickNone;
 }
 
 // ---------------------------------------------------------------- hit testing and slider
@@ -464,6 +596,8 @@ int PedalView::SlotAt(int x, int y) {
 }
 
 bool PedalView::IsSwitchArea(int y) { return y >= kBandTop - 4 && y <= kBottom + 6; }
+
+bool PedalView::IsNameBand(int y) { return y >= kBandTop - 8 && y <= kBandBottom + 8; }
 
 int PedalView::KnobAt(SlotBoard &board, int slot, int x, int y) const {
     if (slot < 0 || y < kKnobY - kKnobR - 14 || y > kLabelY + 16) {

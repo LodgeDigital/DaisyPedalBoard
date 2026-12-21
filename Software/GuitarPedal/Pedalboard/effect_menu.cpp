@@ -5,7 +5,6 @@
 #include "../Effect-Modules/boost_module.h"
 #include "../Effect-Modules/chopper_module.h"
 #include "../Effect-Modules/chorus_module.h"
-#include "../Effect-Modules/cloudseed_module.h"
 #include "../Effect-Modules/compressor_module.h"
 #include "../Effect-Modules/crusher_module.h"
 #include "../Effect-Modules/delay_module.h"
@@ -15,10 +14,7 @@
 #include "../Effect-Modules/geq_module.h"
 #include "../Effect-Modules/granulardelay_module.h"
 #include "../Effect-Modules/harmonic_tremolo_module.h"
-#include "../Effect-Modules/ir_module.h"
-#include "../Effect-Modules/looper_module.h"
 #include "../Effect-Modules/metal_module.h"
-#include "../Effect-Modules/metro_module.h"
 #include "../Effect-Modules/modulated_tremolo_module.h"
 #include "../Effect-Modules/multi_delay_module.h"
 #include "../Effect-Modules/noise_gate_module.h"
@@ -26,12 +22,8 @@
 #include "../Effect-Modules/peq_module.h"
 #include "../Effect-Modules/phaser_module.h"
 #include "../Effect-Modules/pitch_shifter_module.h"
-#include "../Effect-Modules/polyoctave_module.h"
 #include "../Effect-Modules/reverb_module.h"
-#include "../Effect-Modules/scifi_module.h"
-#include "../Effect-Modules/spectral_delay_module.h"
 #include "../Effect-Modules/tape_delay_module.h"
-#include "../Effect-Modules/tuner_module.h"
 
 namespace bkshepherd {
 namespace effect_menu {
@@ -46,7 +38,6 @@ struct Entry {
 constexpr int kMaxEntries = 40;
 Entry s_entries[kMaxEntries];
 int s_count = 0;
-BaseEffectModule *s_cloudSeed = nullptr;
 
 void Add(const char *group, BaseEffectModule *effect) {
     if (s_count < kMaxEntries) {
@@ -71,7 +62,6 @@ void Init(float sampleRate) {
     Add("Tone", new NoiseGateModule());
     Add("Tone", new GraphicEQModule());
     Add("Tone", new ParametricEQModule());
-    Add("Tone", new IrModule());
     // Modulation
     Add("Modulation", new ChorusModule());
     Add("Modulation", new PhaserModule());
@@ -86,18 +76,9 @@ void Init(float sampleRate) {
     Add("Time", new TapeDelayModule());
     Add("Time", new DualEchoModule());
     Add("Time", new GranularDelayModule());
-    Add("Time", new SpectralDelayModule());
     Add("Time", new ReverbModule());
-    s_cloudSeed = new CloudSeedModule();
-    Add("Time", s_cloudSeed);
     // Pitch
     Add("Pitch", new PitchShifterModule());
-    Add("Pitch", new PolyOctaveModule());
-    Add("Pitch", new SciFiModule());
-    // Tools
-    Add("Tools", new LooperModule());
-    Add("Tools", new TunerModule());
-    Add("Tools", new MetroModule());
 
     for (int i = 0; i < s_count; i++) {
         s_entries[i].effect->Init(sampleRate);
@@ -128,7 +109,10 @@ BaseEffectModule *Find(const char *name) {
     return nullptr;
 }
 
-bool IsStandalone(const BaseEffectModule *effect) { return effect != nullptr && effect == s_cloudSeed; }
+// CloudSeed, SciFi, SpctDelay and PolyOctave were taken out of the menu on 2026-12-21 (too heavy on
+// CPU), and IR (a cab sim, not wanted through a real amp), so no
+// menu effect needs to run on its own any more. Kept so one can be added back here.
+bool IsStandalone(const BaseEffectModule *effect) { (void)effect; return false; }
 
 } // namespace effect_menu
 } // namespace bkshepherd

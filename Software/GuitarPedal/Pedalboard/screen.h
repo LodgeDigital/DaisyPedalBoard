@@ -22,11 +22,22 @@ void Frame(int x0, int y0, int x1, int y1, int thickness, uint16_t color);
 void BeginOffscreen();
 void EndOffscreen(int x0, int y0, int x1, int y1);
 
+/** Pages of the controller's picture memory, each a whole screen: 0 is shown, 1 is the off-screen
+    page above, 2.. are free for pictures kept for later (pre-drawn menus, a saved board). */
+static const int kPages = 8;
+/** Send drawing to a page (0 = straight to the screen) until the next call. */
+void DrawToPage(int page);
+/** Copy a rectangle (inclusive corners) from one page to (dx, dy) on another, on the controller. */
+void CopyRect(int srcPage, int x0, int y0, int x1, int y1, int dstPage, int dx, int dy);
+
 void FillCircle(int cx, int cy, int r, uint16_t color);
 // Text: 12 x 20 font, or the 7 x 13 font when small is true; scale multiplies it. y = top of the text.
 int  TextWidth(const char* text, int scale, bool small = false);
 void Text(int x, int y, const char* text, int scale, uint16_t color, bool small = false);
 void TextCentered(int cx, int y, const char* text, int scale, uint16_t color, bool small = false);
+// Large 16 x 32 font (pedal picker).
+int  TextLargeWidth(const char* text);
+void TextLargeCentered(int cx, int y, const char* text, uint16_t color);
 
 /** Start the touch panel (GT911). Call after Init() succeeds. False if it does not answer. */
 bool TouchStart();

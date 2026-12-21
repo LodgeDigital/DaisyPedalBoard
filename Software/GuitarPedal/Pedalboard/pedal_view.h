@@ -22,12 +22,24 @@ class PedalView {
     /** Redraw the CPU readout (0..1 = 0..100%) if the whole percent changed. Hidden while the slider is open. */
     void DrawCpu(float cpuAvg);
 
-    /** Reel preview while a pedal is being swiped up or down: show `candidate` (nullptr = Empty)
-        in the card's name band, with `group` above it. Cheap: redraws only the band. */
-    void ShowReel(int slot, BaseEffectModule *candidate, const char *group);
+    // ---- Pedal picker: full screen grid of every effect, for one slot ----
 
-    /** End the preview; the card is redrawn properly by the next Update(). */
-    void EndReel(int slot);
+    static constexpr int kPickNone = -3;   // PickerHitAt: nothing pickable
+    static constexpr int kPickCancel = -2; // the CANCEL button (-1 = Empty, 0.. = effect_menu index)
+
+    bool PickerOpen() const { return m_picker.open; }
+    int PickerSlot() const { return m_picker.slot; }
+    /** Cover the board with the picker for `slot` (effects in other slots are shown greyed). */
+    void OpenPicker(SlotBoard &board, int slot);
+    /** Close it and redraw the board. */
+    void ClosePicker(SlotBoard &board, int selected);
+    /** Draw one more piece of the picker into the screen's spare memory, so opening it later is
+        instant. Call while idle; false once it is all drawn. Init the screen first. */
+    bool PreparePickerStep();
+    /** Forget the drawn picker (after the screen was re-initialised). */
+    void ForgetPicker() { m_pickerPrepared = 0; }
+    /** What a point hits: kPickCancel, -1 (Empty), a menu index, or kPickNone. */
+    int PickerHitAt(SlotBoard &board, int x, int y) const;
 
     // ---- Hit testing (screen pixels) ----
 
@@ -36,6 +48,9 @@ class PedalView {
 
     /** True if a tap at this height switches a pedal on or off (name band and footplate only). */
     static bool IsSwitchArea(int y);
+
+    /** True if a point at this height is on a card's black name band (hold there to pick the pedal). */
+    static bool IsNameBand(int y);
 
     /** Knob index (0..3) under a point on the card in `slot`, or -1. Only knobs the effect has count. */
     int KnobAt(SlotBoard &board, int slot, int x, int y) const;
@@ -93,6 +108,12 @@ class PedalView {
 
     Drawn m_drawn[SlotBoard::kSlotCount];
     Slider m_slider;
+    struct Picker {
+        bool open = false;
+        int slot = -1;
+    };
+    Picker m_picker;
+    int m_pickerPrepared = 0; // PreparePickerStep() calls done
     int m_cpuShown = -1;
     float m_cpuLast = 0.0f;
 };
