@@ -48,10 +48,11 @@ Parts in `printed/`, built by `cad/build_screen_mount.py`. See `pages/ScreenMoun
 
 - **Bezel** (1 off, about 246 x 86 mm, so it needs a 256 mm bed): flat 2.5 mm flange on the steel (8 mm lip at the ends, 4 mm on the long sides),
   body through the 230 x 78 cut-out, 193 x 62 window chamfered to 200 x 69. Pockets: touch glass 2.5 mm below the steel, board behind it.
-  Four 2.5 mm pilot holes in the end-wall ledges take the corner screws. Print rim down; no supports apart from the window chamfer.
+  Four 2.1 mm pilot holes in the end-wall ledges take the M2.5 corner screws. Print rim down; no supports apart from the window chamfer.
 - **Retainer** (2 off, identical; the second end is the same part turned 180 degrees about the vertical): a Z shape. A 16.5 x 74 bar
   behind the board, an arm up beside the bezel wall and a 10 mm hook under the steel. Print standing on the 74 mm end so every layer is the full Z.
-- **Fixings**: four M3 self-tapping screws, about 12 mm, up through the retainer bar and the board's Ø3.2 holes into the bezel ledges.
+- **Fixings**: four M2.5 self-tapping screws, about 12 mm, up through the retainer bar's Ø2.8 holes and the board's Ø3.0 holes into the bezel ledges.
+  The 2.1 mm pilot is a first guess: if the screws bite too loosely or the PETG splits, change it by 0.1 mm. Don't over-tighten; heat-set inserts are the fallback.
 - **Stack** (down from the top of the steel): foam gasket 2.0 to 2.5, glass to 4.05, LCD to 8.9, board to 10.5. The hook sits 0.2 mm under the steel,
   the arm is 0.6 mm clear of the bezel wall. These are the figures to tune on a first print.
 - No underside fillet on the flange: it would hit the sharp edge of the steel cut-out.

@@ -22,9 +22,9 @@ win = (cq.Workplane("XY").workplane(offset=0).rect(193, 62)
        .workplane(offset=2.5).rect(200, 69).loft(combine=True))
 bez = bez.cut(win)
 bez = bez.cut(cq.Workplane("XY").workplane(offset=-2.2).rect(193, 62).extrude(2.3))
-# four pilot holes for the 3 mm self-tapping screws, 2.5 mm, 6 mm deep up from the ledge
+# four pilot holes for the M2.5 self-tapping screws, 2.1 mm, 6 mm deep up from the ledge
 pts = [(sx*107.9, sy*32.9) for sx in (-1, 1) for sy in (-1, 1)]
-bez = bez.cut(cq.Workplane("XY").workplane(offset=-8.9).pushPoints(pts).circle(1.25).extrude(6.0))
+bez = bez.cut(cq.Workplane("XY").workplane(offset=-8.9).pushPoints(pts).circle(1.05).extrude(6.0))
 
 # ---------- retainer (+X end; the -X end is the same part turned 180 degrees about Z) ----------
 LEN = 74
@@ -32,7 +32,7 @@ bar  = cq.Workplane("XY").box(16.5, LEN, 2.5, centered=False).translate((101.9, 
 arm  = cq.Workplane("XY").box(3.0, LEN, 11.3, centered=False).translate((115.4, -LEN/2, -13.0))
 hook = cq.Workplane("XY").box(10.0, LEN, 3.0, centered=False).translate((115.4, -LEN/2, -4.7))
 ret = bar.union(arm).union(hook)
-ret = ret.cut(cq.Workplane("XY").workplane(offset=-14).pushPoints([(107.9, 32.9), (107.9, -32.9)]).circle(1.7).extrude(5))
+ret = ret.cut(cq.Workplane("XY").workplane(offset=-14).pushPoints([(107.9, 32.9), (107.9, -32.9)]).circle(1.4).extrude(5))   # 2.8 mm clearance for M2.5
 
 def export(shape, name):
     cq.exporters.export(shape, f"{out}/{name}.step")
