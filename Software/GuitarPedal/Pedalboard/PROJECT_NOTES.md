@@ -121,6 +121,18 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   so it will need its own tuner instance then). 23 effects + EMPTY = 24 tiles, picker now 6 x 4 with a 16 x 32 font (FONT_LARGE,
   tools/make_font.py). Memory: SRAM 63.1%, SDRAM 22.0%. Bin: pedalboard_picker5.bin, layout preview picker_preview.png.
   "IN SLOT n" on greyed tiles now white (Anthony), name stays grey. Bin: pedalboard_picker6.bin.
+  Bench 2026-12-21: picker fast now and easy to read, but holding the name band was unreliable and not obvious. Anthony chose
+  option A of three mockups (/mnt/project-files/ui-options/): a grey CHANGE button with a down arrow over each pedal in the
+  top bar (y 10-56) opens the picker; the hold is gone. Title text left the bar (it is on the splash); the CPU readout moved
+  to small text under the last pedal. Bin: pedalboard_change_buttons.bin.
+  Then Anthony (2026-12-21): choose all five in one visit instead. Built (pedalboard_choose5.bin, untested): top bar = title +
+  one CHOOSE PEDALS button. Picker "CHOOSE UP TO 5 PEDALS" opens with the board's pedals already chosen; tap to choose (white
+  frame + number badge in tap order), tap again to drop (later ones renumber), CLEAR tile drops all, DONE / CANCEL (or jog press).
+  DONE sends SlotBoard::RequestLineup (new command, one dip): kept pedals keep on/off state, new ones start off, left-out ones
+  switched off; host test added (all SlotBoard tests pass). Drag to reorder on the board still works.
+  Anthony 2026-12-21: CLEAR tile replaced by a RESET button between CANCEL and DONE (drops every choice). Fewer than five
+  are spread with gaps: 1 -> slot 3, 2 -> slots 2 and 4 (he said "2 and 3"; 2 and 4 used as the symmetric reading, to confirm),
+  3 -> 1, 3, 5; 4 -> 1, 2, 4, 5. Empty slots are drawn as bare board (nothing). Bin: pedalboard_choose5_v2.bin.
 
 ## Input buffer as built (breadboard)
 

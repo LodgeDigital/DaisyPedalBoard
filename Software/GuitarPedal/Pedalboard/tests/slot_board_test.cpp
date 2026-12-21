@@ -402,6 +402,24 @@ static void test_standalone_registration_limits() {
     CHECK(b.SetStandalone(&list[0]), "registering the same effect twice is harmless");
 }
 
+static void test_lineup() {
+    MathEffect a(2, 0), c(1, 5), d(3, 1), e(1, -1);
+    BaseEffectModule *fx[5] = {&a, &c, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.Init(kSR, false, fx, 0b01); // a on, c off
+    runSettled(b, 1.0f);
+
+    BaseEffectModule *next[5] = {&d, &a, &d, nullptr, &e}; // d repeated, c left out
+    CHECK(b.RequestLineup(next), "lineup queued");
+    runSettled(b, 1.0f);
+    CHECK(b.GetEffectAt(0) == &d && !b.IsEnabled(0), "new effect arrives switched off");
+    CHECK(b.GetEffectAt(1) == &a && b.IsEnabled(1), "kept effect moves and stays on");
+    CHECK(b.GetEffectAt(2) == nullptr, "repeated effect kept only once");
+    CHECK(b.GetEffectAt(3) == nullptr && b.GetEffectAt(4) == &e, "empty and last positions");
+    CHECK(b.FindEffect(&c) < 0 && !c.IsEnabled(), "left-out effect removed and switched off");
+    NEAR(runSettled(b, 1.0f), 2.0f, "only a (x2) is on");
+}
+
 int main() {
     test_series_order_and_move();
     test_move_insert_semantics();
@@ -417,6 +435,7 @@ int main() {
     test_only_one_standalone();
     test_standalone_starting_state_and_moves();
     test_standalone_registration_limits();
+    test_lineup();
     if (g_failures == 0) std::printf("All SlotBoard and JogNavigator tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

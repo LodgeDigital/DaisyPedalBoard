@@ -283,6 +283,15 @@ bool SlotBoard::RequestAssign(int position, BaseEffectModule *effect) {
     return Enqueue(c);
 }
 
+bool SlotBoard::RequestLineup(BaseEffectModule *const effects[kSlotCount]) {
+    Command c;
+    c.type = CommandType::Lineup;
+    for (int i = 0; i < kSlotCount; i++) {
+        c.lineup[i] = effects[i];
+    }
+    return Enqueue(c);
+}
+
 BaseEffectModule *SlotBoard::GetEffectAt(int position) const {
     if (position < 0 || position >= kSlotCount) {
         return nullptr;
@@ -378,6 +387,45 @@ void SlotBoard::ApplyCommand(const Command &c) {
         slot.fade = 0.0f;
         if (slot.effect != nullptr) {
             slot.effect->SetEnabled(false);
+        }
+    } else if (c.type == CommandType::Lineup) {
+        Slot next[kSlotCount];
+        bool kept[kSlotCount] = {};
+        for (int i = 0; i < kSlotCount; i++) {
+            BaseEffectModule *effect = c.lineup[i];
+            bool repeated = false;
+            for (int j = 0; j < i; j++) {
+                if (effect != nullptr && c.lineup[j] == effect) {
+                    repeated = true;
+                }
+            }
+            if (effect == nullptr || repeated) {
+                next[i] = Slot();
+                continue;
+            }
+            int from = -1;
+            for (int j = 0; j < kSlotCount; j++) {
+                if (m_slots[j].effect == effect) {
+                    from = j;
+                }
+            }
+            if (from >= 0) {
+                next[i] = m_slots[from]; // keeps its on/off state and fade
+                kept[from] = true;
+            } else {
+                next[i] = Slot();
+                next[i].effect = effect;
+                next[i].standalone = IsRegisteredStandalone(effect);
+                effect->SetEnabled(false);
+            }
+        }
+        for (int j = 0; j < kSlotCount; j++) {
+            if (m_slots[j].effect != nullptr && !kept[j]) {
+                m_slots[j].effect->SetEnabled(false);
+            }
+        }
+        for (int i = 0; i < kSlotCount; i++) {
+            m_slots[i] = next[i];
         }
     }
 

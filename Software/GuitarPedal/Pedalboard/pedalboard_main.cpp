@@ -241,18 +241,19 @@ int main(void) {
     //  - tap a knob: the slider bar opens across the top for that knob (drag the track, tap - / +,
     //    or turn the jog wheel; DONE, a jog press or 5 s without a change closes it);
     //  - tap a card from the name band down: switch that pedal on or off, like its footswitch;
-    //  - hold a finger on a card's name band (kHoldMs): the pedal picker covers the screen; tap a pedal
-    //    to put it in that slot (it starts switched off), EMPTY to clear the slot, or CANCEL;
+    //  - tap CHOOSE PEDALS (top bar): the pedal picker covers the screen with the board's pedals already
+    //    numbered; tap pedals to choose up to five (numbered in the order tapped, tap again to drop one),
+    //    RESET drops them all. DONE puts them on the board in that order, fewer than five spread out with
+    //    gaps (pedals already on keep their on/off state, new ones start off); CANCEL or a jog press
+    //    leaves the board as it was;
     //  - touch one card and lift off over another: move that pedal there (the others slide along).
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
     // If the panel stops answering (I2C errors), touch is restarted rather than left dead.
-    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Consumed };
-    constexpr uint32_t kHoldMs = 600;
+    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Choose };
     uint32_t lastTouchPoll = 0;
     uint32_t lastTouchReport = 0;
     uint32_t lastTouchCheck = 0;
     uint32_t lastTouchRestart = 0;
-    uint32_t touchDownTime = 0;
     int touchFailures = 0;
     TouchTarget touchTarget = TouchTarget::None;
     int touchStartSlot = -1, touchStartKnob = -1, touchStartPick = PedalView::kPickNone;
@@ -311,7 +312,6 @@ int main(void) {
                 if (!fingerDown) {
                     // Finger down: decide what it is aimed at.
                     fingerDown = true;
-                    touchDownTime = now;
                     touchMoved = false;
                     touchStartX = x;
                     touchStartY = y;
@@ -320,12 +320,14 @@ int main(void) {
                     touchStartPick = PedalView::kPickNone;
                     if (view.PickerOpen()) {
                         touchTarget = TouchTarget::Picker;
-                        touchStartPick = view.PickerHitAt(board, x, y);
+                        touchStartPick = view.PickerHitAt(x, y);
                     } else {
                         touchStartSlot = PedalView::SlotAt(x, y);
                         touchStartKnob = view.KnobAt(board, touchStartSlot, x, y);
                         const PedalView::SliderHit hit = view.SliderHitAt(x, y);
-                        if (hit == PedalView::SliderHit::Track) {
+                        if (view.ChooseButtonAt(x, y)) {
+                            touchTarget = TouchTarget::Choose;
+                        } else if (hit == PedalView::SliderHit::Track) {
                             touchTarget = TouchTarget::Track;
                         } else if (hit != PedalView::SliderHit::None) {
                             touchTarget = TouchTarget::SliderButton;
@@ -364,19 +366,29 @@ int main(void) {
                 const int endSlot = PedalView::SlotAt(touchLastX, touchLastY);
                 switch (touchTarget) {
                 case TouchTarget::Picker: {
-                    // Lifted on the same choice it went down on.
-                    const int pick = view.PickerHitAt(board, touchLastX, touchLastY);
-                    if (pick != PedalView::kPickNone && pick == touchStartPick) {
-                        if (pick != PedalView::kPickCancel) {
-                            BaseEffectModule *chosen = effect_menu::Get(pick);
-                            if (chosen != board.GetEffectAt(view.PickerSlot())) {
-                                board.RequestAssign(view.PickerSlot(), chosen);
-                            }
+                    // Lifted on the same thing it went down on.
+                    const int pick = view.PickerHitAt(touchLastX, touchLastY);
+                    if (pick == touchStartPick) {
+                        if (pick == PedalView::kPickDone) {
+                            BaseEffectModule *lineup[SlotBoard::kSlotCount];
+                            view.PickerLineup(lineup);
+                            board.RequestLineup(lineup);
+                            view.ClosePicker(board, jogSelection());
+                        } else if (pick == PedalView::kPickCancel) {
+                            view.ClosePicker(board, jogSelection());
+                        } else if (pick == PedalView::kPickReset) {
+                            view.PickerClear();
+                        } else if (pick >= 0) {
+                            view.PickerToggle(pick);
                         }
-                        view.ClosePicker(board, jogSelection());
                     }
                     break;
                 }
+                case TouchTarget::Choose:
+                    if (view.ChooseButtonAt(touchLastX, touchLastY)) {
+                        view.OpenPicker(board);
+                    }
+                    break;
                 case TouchTarget::SliderButton:
                     switch (view.SliderHitAt(touchLastX, touchLastY)) {
                     case PedalView::SliderHit::Minus:
@@ -410,14 +422,6 @@ int main(void) {
                 }
                 touchTarget = TouchTarget::None;
             }
-        }
-
-        // Holding still on a name band opens the picker for that slot while the finger is still down;
-        // the rest of that touch is ignored, so lifting off doesn't also pick something.
-        if (fingerDown && touchTarget == TouchTarget::Card && !touchMoved && now - touchDownTime >= kHoldMs &&
-            PedalView::IsNameBand(touchStartY) && PedalView::SlotAt(touchLastX, touchLastY) == touchStartSlot) {
-            view.OpenPicker(board, touchStartSlot);
-            touchTarget = TouchTarget::Consumed;
         }
 
         // The jog wheel belongs to the screen while the slider or the picker is open (the audio callback

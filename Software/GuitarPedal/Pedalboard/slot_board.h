@@ -103,6 +103,14 @@ class SlotBoard {
      */
     bool RequestAssign(int position, BaseEffectModule *effect);
 
+    /**
+       Queue a whole new lineup in one go (one dip): `effects` gives the effect for each position
+       (nullptr = empty). An effect already on the board keeps its on/off state and moves to its
+       new position; a new one starts switched off; one that is left out is switched off.
+       A repeated effect is kept only the first time. Returns false if the queue is full.
+     */
+    bool RequestLineup(BaseEffectModule *const effects[kSlotCount]);
+
     /** Effect currently in a position, or nullptr. */
     BaseEffectModule *GetEffectAt(int position) const;
 
@@ -125,13 +133,14 @@ class SlotBoard {
     bool IsBusy() const;
 
   private:
-    enum class CommandType : uint8_t { None, Move, Assign };
+    enum class CommandType : uint8_t { None, Move, Assign, Lineup };
 
     struct Command {
         CommandType type = CommandType::None;
         uint8_t a = 0; // Move: from. Assign: position.
         uint8_t b = 0; // Move: to.
         BaseEffectModule *effect = nullptr;
+        BaseEffectModule *lineup[kSlotCount] = {}; // Lineup: effect per position
     };
 
     struct Slot {

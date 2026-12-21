@@ -19,27 +19,34 @@ class PedalView {
     /** Redraw whatever changed since the last call: cards, knob positions, the slider. */
     void Update(SlotBoard &board, int selected);
 
-    /** Redraw the CPU readout (0..1 = 0..100%) if the whole percent changed. Hidden while the slider is open. */
+    /** Redraw the CPU readout (0..1 = 0..100%, small, under the last pedal) if the whole percent changed. */
     void DrawCpu(float cpuAvg);
 
-    // ---- Pedal picker: full screen grid of every effect, for one slot ----
+    // ---- Pedal picker: full screen grid of every effect, choose up to five at once ----
 
-    static constexpr int kPickNone = -3;   // PickerHitAt: nothing pickable
-    static constexpr int kPickCancel = -2; // the CANCEL button (-1 = Empty, 0.. = effect_menu index)
+    static constexpr int kPickNone = -3;   // PickerHitAt: nothing
+    static constexpr int kPickCancel = -2; // the CANCEL button
+    static constexpr int kPickReset = -1;  // the RESET button (drop every choice; 0.. = effect_menu index)
+    static constexpr int kPickDone = -4;   // the DONE button
 
     bool PickerOpen() const { return m_picker.open; }
-    int PickerSlot() const { return m_picker.slot; }
-    /** Cover the board with the picker for `slot` (effects in other slots are shown greyed). */
-    void OpenPicker(SlotBoard &board, int slot);
-    /** Close it and redraw the board. */
+    /** Cover the board with the picker, with the board's current pedals already chosen (numbered in order). */
+    void OpenPicker(SlotBoard &board);
+    /** Close it and put the board back (Update() then redraws what changed). */
     void ClosePicker(SlotBoard &board, int selected);
+    /** Tap on an effect: choose it (next number) or, if chosen, drop it (the later ones move up). */
+    void PickerToggle(int menuIndex);
+    /** Drop every choice. */
+    void PickerClear();
+    /** What DONE puts on the board: the chosen pedals in order, fewer than five spread out with gaps. */
+    void PickerLineup(BaseEffectModule *out[SlotBoard::kSlotCount]) const;
     /** Draw one more piece of the picker into the screen's spare memory, so opening it later is
         instant. Call while idle; false once it is all drawn. Init the screen first. */
     bool PreparePickerStep();
     /** Forget the drawn picker (after the screen was re-initialised). */
     void ForgetPicker() { m_pickerPrepared = 0; }
-    /** What a point hits: kPickCancel, -1 (Empty), a menu index, or kPickNone. */
-    int PickerHitAt(SlotBoard &board, int x, int y) const;
+    /** What a point hits: kPickCancel, kPickReset, kPickDone, a menu index, or kPickNone. */
+    int PickerHitAt(int x, int y) const;
 
     // ---- Hit testing (screen pixels) ----
 
@@ -49,8 +56,8 @@ class PedalView {
     /** True if a tap at this height switches a pedal on or off (name band and footplate only). */
     static bool IsSwitchArea(int y);
 
-    /** True if a point at this height is on a card's black name band (hold there to pick the pedal). */
-    static bool IsNameBand(int y);
+    /** True if a point is on the CHOOSE PEDALS button (top bar; false while the slider or picker is open). */
+    bool ChooseButtonAt(int x, int y) const;
 
     /** Knob index (0..3) under a point on the card in `slot`, or -1. Only knobs the effect has count. */
     int KnobAt(SlotBoard &board, int slot, int x, int y) const;
@@ -110,8 +117,10 @@ class PedalView {
     Slider m_slider;
     struct Picker {
         bool open = false;
-        int slot = -1;
+        int chosen[SlotBoard::kSlotCount]; // menu indices in the order tapped
+        int count = 0;
     };
+    void DrawPickerTile(int tile);
     Picker m_picker;
     int m_pickerPrepared = 0; // PreparePickerStep() calls done
     int m_cpuShown = -1;
