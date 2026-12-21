@@ -80,7 +80,8 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   Redrawing the CPU twice a second caused an audible pulse (SPI coupling on the breadboard); redrawing only on a change, at most every 2 s, made it much quieter.
   Touch added (untested): tap a box to toggle it; touch one box and lift off over another to move that effect there. GT911 polled
   over I2C every 25 ms from the main loop: audible as a steady buzz on the breadboard (bench, 2026-12-21). Now read only after the panel's
-  INT pulse (D3 = PC9, EXTI9_5 interrupt, either edge), plus every 25 ms while a finger is down. Untested.
+  INT pulse (D3 = PC9, EXTI9_5 interrupt, either edge), plus every 25 ms while a finger is down. Bench 2026-12-21: buzz gone, tap and
+  drag both work, idle CPU still 3%. Only the original faint whine remains (breadboard, see Test log).
 
 ## Input buffer as built (breadboard)
 
