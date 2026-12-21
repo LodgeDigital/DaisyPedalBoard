@@ -4,13 +4,9 @@ Ideas we have talked about and not built. Nothing here is a commitment. Move an 
 "Not done yet" list when we decide to build it.
 
 ## Screen and controls
-- **Play mode.** Turns the touchscreen off during a gig so only the six stomp switches do anything and an
-  accidental touch can't change the sound. A long press on the preset switch, or an on-screen lock, switches
-  between play mode and edit mode. In play mode the screen can show its biggest, plainest view.
-- **Preset name overlay.** Each click of the preset switch shows the next preset name full screen, white on black,
-  with a countdown bar. After one second with no click the name disappears and only then does the sound change.
-  A long press goes back one. (Decided. See the "Screen: switching presets" board in the enclosure canvas.)
-- **On-screen keyboard** for naming presets. Start with "Preset 1, 2, 3" and add naming later.
+- **Play mode.** Decided against (2026-12-21): no touch lock while playing. See PROJECT_NOTES.md, Touchscreen UI plan.
+- **Preset name overlay.** Now part of the UI plan, with set lists, back-one hold and tuner hold: see PROJECT_NOTES.md, Touchscreen UI plan.
+- **On-screen keyboard** for naming presets: now in the UI plan (PROJECT_NOTES.md).
 - **Press-feedback LED** on the preset switch (a brief flash on each click). Left off the drawings for now.
 - **Startup logo animation.** Needs artwork (a vector file with a transparent background is best). The logo
   would live in the Seed's flash chip and be animated by the display's own graphics hardware.
@@ -20,8 +16,7 @@ Ideas we have talked about and not built. Nothing here is a commitment. Move an 
 ## Sound
 - **Wah and expression pedal input.** Stereo 6.35 mm jack, firmware setting to reverse polarity and calibrate
   the heel and toe positions. Pedal still to be chosen.
-- **Delay and reverb tails.** Decide whether a tail should ring out naturally or stop when the effect is
-  switched off. Today it stops.
+- **Delay and reverb tails.** Decided 2026-12-21: they ring out when switched off. Today the code still cuts them.
 - **Power-on and power-off thump.** Output stays silent until startup finishes. A muting relay only if the bench
   test shows a thump the software can't hide.
 

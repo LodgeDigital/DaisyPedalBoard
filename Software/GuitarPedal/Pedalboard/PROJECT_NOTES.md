@@ -137,6 +137,47 @@ Design points:
 - Assembly: JLCPCB placement suits surface-mount parts. Through-hole sockets often cost extra, so plan to hand-solder the socket and leave it off the assembly order.
 - Noise: keep the screen's power and signal tracks short and away from the audio input. Forum reports mention noise problems after connecting the screen.
 
+## Touchscreen UI plan (decided 2026-12-21)
+
+Mock-ups of every screen, drawn at the real 1280 x 400 size: https://claude.ai/artifact/TpNsi2M4dxrSXj25GSv63G
+(screens 15, 13, 9 to 12 are the current design; earlier screens show the thinking). Eli will try the demo and timings may change.
+
+**Look.** Board view is home: five pedals side by side in footswitch order, drawn in a shaded compact-pedal style (screen 15):
+coloured metal body, a row of up to 4 shaded black knobs with labels, black name band, grooved footplate, glowing red LED.
+Classic colours (yellow overdrive, light blue chorus, white delay...). Our own lettering, no Boss logos or model names.
+A switched-off pedal is drawn darker. The case LEDs are all red in V1, so the pedal colours live on the screen only.
+
+**Knobs.** Each pedal card shows its main 4 controls. Tap a knob: a slider bar drops over the top of the screen (drag, tap - / +,
+or turn the jog wheel); the knob gets a white ring. Done, or a few seconds idle, closes it. Pedals with more controls (Delay has 12)
+keep the rest on a full knobs page for that pedal (6 knobs at a time).
+
+**Building a preset (screen 13).** Each slot is a reel: swipe up or down to click through the effect list (grouped by type, plus Empty).
+Effects already used in another slot are skipped (each effect object can only sit in one slot). The sound changes only when a reel stops.
+The jog wheel can turn the selected reel. Clicking from one effect to the next is fine; no smooth spinning needed.
+Moving a pedal: hold and drag; the others slide along (current SlotBoard RequestMove). Swapping (screen 14) is parked until tried in use.
+
+**Presets.** Up to five pedals plus every knob value and on/off state. Named with an on-screen keyboard (screen 10, up to 20 letters).
+Stored in their own flash area with a format version number, so reflashing the firmware does not wipe them and newer firmware can read older presets.
+
+**Set lists (screens 11, 12).** A set list (a gig) is an ordered list of songs; each song points at a preset, so one preset can serve several songs.
+"Start this gig" makes the preset switch step through that gig's songs. With no gig running it steps through all presets.
+Stops on the last song ("End of set") rather than looping.
+
+**Preset switch.**
+- Tap: the next song or preset name shows full screen at once. Keep tapping to skip on.
+- Stop tapping: the last name stays up for 1 s, then the sound changes and the pedals reappear.
+- Short hold (about 1 s): back one.
+- Hold 4 s: full-screen tuner, output to the amp muted, "Tap the preset button again to close." One tap closes it.
+- Each timing is one constant in the code, so it is easy to change after Eli tries it.
+
+**Other decisions.** No touchscreen lock while playing (he has to crouch to reach it). Delay and reverb tails ring out when switched off:
+SlotBoard must keep processing a switched-off delay or reverb with its input muted until the tail dies (today it cuts the tail).
+
+**Drawing plan.** The LT7683 has 16 MB of picture memory; one screen is 1 MB. Each pedal body is a pre-drawn picture (about 160 KB, 16-bit)
+kept in the Seed's spare QSPI flash, copied into the controller's spare memory at power-up (about 1 s), then placed on screen by the
+controller's own block copy in milliseconds. Knobs are small pre-drawn pictures at about 32 angles. Off pedals: a darker copy or the
+controller's blend mode (try on the bench). Almost no Seed RAM used. Not yet tested on the hardware.
+
 ## Open questions (decide once the screen is here and the UI is being coded)
 
 - Should the jog wheel also reorder pedals, as well as the touchscreen, so both work?
@@ -150,7 +191,7 @@ Design points:
 - Flip the jog wheel direction in code (one line) if wanted.
 - Restore the Daisy bootloader and pedal firmware on the Seed.
 - Measure CPU with the screen running, and for the pitch effects and CloudSeed.
-- Start the touchscreen UI.
+- Start the touchscreen UI (plan above).
 - Move the expression pedal off D20. Measure the display header pin height for the PCB socket.
 - Measure the Cenpek switches for the enclosure.
 - Feature ideas live in FEATURE_IDEAS.md.
