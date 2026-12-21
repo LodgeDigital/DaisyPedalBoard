@@ -76,7 +76,7 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
 - Display bring-up stages 0 to 4 all pass (2026-12-21). Details below.
 - Pedal firmware now drives the screen (2026-12-21): Pedalboard/screen.cpp (driver from DisplayBringUp) and
   pedal_view.cpp (five slot boxes, name, ON/OFF, jog selection outline, CPU readout). Retries the screen every 2 s until it answers. Touch not used yet.
-  Bench 2026-12-21: works, switches show on screen. All five on: 51% CPU (52% before the screen), so drawing costs the audio nothing.
+  Bench 2026-12-21: works, switches show on screen. Idle 3%, all five on 51% CPU (2.7% and 52% before the screen), so drawing costs the audio nothing.
   Redrawing the CPU twice a second caused an audible pulse (SPI coupling on the breadboard); redrawing only on a change, at most every 2 s, made it much quieter.
 
 ## Input buffer as built (breadboard)
