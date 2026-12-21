@@ -68,6 +68,7 @@ stage 0 does nothing, look at J23/J24 on the board first.
 3. **Landscape is software.** The controller drives a 400-wide, 1280-tall portrait canvas.
    `FillLandscape()` maps 1280x400 onto it. If the corner squares are in the wrong corners, change
    `LANDSCAPE_ROTATION` (0-3) at the top of `display_bringup.cpp`.
+   On the bench (2026-12-21) rotation 0 came out mirrored left to right; 2 is correct and is now the default.
 4. **Touch orientation.** The vendor's touch config reports X up to 1280 and Y up to 400, so it
    should already be landscape. If x/y come out swapped, set `TOUCH_SWAP_XY 1`.
 5. **SSD2828 sequence** is exactly what the vendor demo runs. The panel register table in

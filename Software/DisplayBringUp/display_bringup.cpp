@@ -27,7 +27,7 @@ using namespace daisy::seed;
 
 // ---- configuration you may need to change after seeing the real screen ----
 #define LT_SPI_PRESCALER SpiHandle::Config::BaudPrescaler::PS_64 // slow and safe for jumper wires
-#define LANDSCAPE_ROTATION 0 // 0..3, picks which way up landscape is (see ToPortrait)
+#define LANDSCAPE_ROTATION 2 // 0..3, picks which way up landscape is (see ToPortrait). 2 confirmed on the bench 2026-12-21 (0 was mirrored left-right)
 #define TOUCH_SWAP_XY 0      // 1 if touch X/Y come out swapped relative to the screen
 // ---------------------------------------------------------------------------
 
