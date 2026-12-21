@@ -68,9 +68,14 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
 - CPU with audio, default lineup (average / max): idle 2.7 / 2.8; compressor 6.2 / 6.5; overdrive 8.1 / 8.5; chorus 10.1 / 10.7; delay 21.4 / 23.5;
   reverb 17.0 / 23.6; all five on 52 / 57. About 40% headroom under the 80% target. Costs add up as expected. This is audio load only; re-measure when the screen is running.
 - Noise: a quiet high-pitched whine while powered from the laptop USB almost disappeared on a power bank, so it was a ground loop through the laptop, not the pedal.
-  Run the pedal from a phone charger or power bank, not a laptop. A floating (unplugged) input socket is noisier than with a guitar plugged in, which is normal.
+  Run the pedal from a phone charger or power bank, not a laptop.
+  2026-12-21: on the power bank via USB-C a faint whine remains. Overdrive about doubles it, compressor raises it slightly, chorus and reverb
+  change its tone, delay changes nothing. So it enters before the effects (input, breadboard wiring or supply), and the effects just amplify
+  or colour it. Expect the PCB (short tracks, filtered VIN, star ground) to fix most of it; recheck then. A floating (unplugged) input socket is noisier than with a guitar plugged in, which is normal.
 - Not yet tested: plain press of the jog wheel, press-and-turn carrying an effect, lineup 1 firmware.
 - Display bring-up stages 0 to 4 all pass (2026-12-21). Details below.
+- Pedal firmware now drives the screen (2026-12-21, untested on the bench): Pedalboard/screen.cpp (driver from DisplayBringUp) and
+  pedal_view.cpp (five slot boxes, name, ON/OFF, jog selection outline, CPU readout). Retries the screen every 2 s until it answers. Touch not used yet.
 
 ## Input buffer as built (breadboard)
 

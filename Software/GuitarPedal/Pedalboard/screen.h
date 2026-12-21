@@ -1,0 +1,24 @@
+#pragma once
+#include <stdint.h>
+
+// Pedal screen (1280 x 400 landscape, x across, y down). Main loop only: every call blocks on SPI.
+namespace screen {
+
+static const int kWidth = 1280;
+static const int kHeight = 400;
+
+// RGB565 colours
+static const uint16_t kBlack = 0x0000, kWhite = 0xFFFF, kGrey = 0x7BEF, kDarkGrey = 0x2945;
+
+/** Set up the controllers and switch the backlight on. False if the screen does not answer
+    (unpowered or not wired); safe to call again later to retry. */
+bool Init();
+bool Ready();
+
+void Fill(int x0, int y0, int x1, int y1, uint16_t color);           // inclusive corners
+void Frame(int x0, int y0, int x1, int y1, int thickness, uint16_t color);
+int  TextWidth(const char* text, int scale);
+void Text(int x, int y, const char* text, int scale, uint16_t color); // y = top of the text
+void TextCentered(int cx, int y, const char* text, int scale, uint16_t color);
+
+} // namespace screen

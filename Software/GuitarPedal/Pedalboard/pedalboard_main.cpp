@@ -1,7 +1,7 @@
 // Five-slot pedalboard application (build with: make -j8 PEDALBOARD=1).
 //
-// A first, screen-free version: five footswitches toggle five effects in a row, and the jog wheel
-// selects and re-orders them. The touchscreen will replace the jog wheel navigation later.
+// Five footswitches toggle five effects in a row, and the jog wheel selects and re-orders them.
+// The screen shows the five slots (PedalView), a stand-in until the touchscreen UI is written.
 //
 // Effects run at their default settings for now, since this hardware has no knobs and there is no
 // display to edit them on yet. Nothing is saved across power cycles yet either.
@@ -18,6 +18,8 @@
 #include "../Hardware-Modules/guitar_pedal_board.h"
 #include "util/CpuLoadMeter.h"
 #include "jog_navigator.h"
+#include "pedal_view.h"
+#include "screen.h"
 #include "slot_board.h"
 
 using namespace daisy;
@@ -166,14 +168,39 @@ int main(void) {
 
     hardware.StartAudio(AudioCallback);
 
-    // The main loop has nothing to do yet. The touchscreen will run here, and queue changes to the
-    // board with board.RequestMove() / board.RequestAssign().
-    // Twice a second, print the audio CPU load in tenths of a percent (500 = 50.0%).
+    // Main loop: the screen. The audio runs in its callback, so slow SPI drawing here cannot glitch it.
+    // The screen has its own power feed, so it may not be ready when the Seed starts: keep retrying.
+    // Twice a second, print the audio CPU load in tenths of a percent (500 = 50.0%) over USB serial.
     // Over 800 means little headroom; at 1000 the audio will crackle or drop out.
+    PedalView view;
+    uint32_t lastScreenTry = 0;
+    uint32_t lastCpu = System::GetNow();
+    bool screenTried = false;
     while (1) {
-        hardware.DelayMs(500);
-        const int avg = (int)(cpuLoad.GetAvgCpuLoad() * 1000.0f);
-        const int max = (int)(cpuLoad.GetMaxCpuLoad() * 1000.0f);
-        hardware.seed.PrintLine("cpu avg %d.%d%% max %d.%d%%", avg / 10, avg % 10, max / 10, max % 10);
+        const uint32_t now = System::GetNow();
+        if (!screen::Ready() && (!screenTried || now - lastScreenTry > 2000)) {
+            screenTried = true;
+            if (screen::Init()) {
+                hardware.seed.PrintLine("screen ready");
+                view.DrawAll(board, jog.Selected(), cpuLoad.GetAvgCpuLoad());
+            } else {
+                hardware.seed.PrintLine("screen not answering (powered?), retrying");
+            }
+            lastScreenTry = System::GetNow();
+        }
+        if (screen::Ready()) {
+            view.Update(board, jog.Selected());
+        }
+        if (now - lastCpu >= 500) {
+            lastCpu = now;
+            const float avgLoad = cpuLoad.GetAvgCpuLoad();
+            const int avg = (int)(avgLoad * 1000.0f);
+            const int max = (int)(cpuLoad.GetMaxCpuLoad() * 1000.0f);
+            hardware.seed.PrintLine("cpu avg %d.%d%% max %d.%d%%", avg / 10, avg % 10, max / 10, max % 10);
+            if (screen::Ready()) {
+                view.DrawCpu(avgLoad);
+            }
+        }
+        hardware.DelayMs(10);
     }
 }
