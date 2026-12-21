@@ -21,6 +21,7 @@
 #include <atomic>
 #include "effect_menu.h"
 #include "pedal_view.h"
+#include "preset_store.h"
 #include "screen.h"
 #include "slot_board.h"
 
@@ -60,8 +61,10 @@ struct ParamChange {
     BaseEffectModule *effect;
     int param;
     float magnitude;
+    bool isRaw;   // a saved value from a preset (exact), not a 0..1 knob position
+    uint32_t raw;
 };
-static constexpr uint32_t kParamQueueSize = 32;
+static constexpr uint32_t kParamQueueSize = 128; // room for a whole preset (5 pedals x up to 16 values)
 static ParamChange paramQueue[kParamQueueSize];
 static std::atomic<uint32_t> paramHead{0}, paramTail{0};
 
@@ -70,9 +73,22 @@ static void QueueParamChange(BaseEffectModule *effect, int param, float magnitud
     if (head - paramTail.load(std::memory_order_acquire) >= kParamQueueSize) {
         return; // full: drop it, the next movement sends a newer value anyway
     }
-    paramQueue[head % kParamQueueSize] = {effect, param, magnitude};
+    paramQueue[head % kParamQueueSize] = {effect, param, magnitude, false, 0};
     paramHead.store(head + 1, std::memory_order_release);
 }
+
+static void QueueRawParam(BaseEffectModule *effect, int param, uint32_t raw) {
+    const uint32_t head = paramHead.load(std::memory_order_relaxed);
+    if (head - paramTail.load(std::memory_order_acquire) >= kParamQueueSize) {
+        return;
+    }
+    paramQueue[head % kParamQueueSize] = {effect, param, 0.0f, true, raw};
+    paramHead.store(head + 1, std::memory_order_release);
+}
+
+// Preset switch (Seed D0, pin 1, to ground like the footswitches): read in the callback, timed in the main loop.
+static Switch presetSwitch;
+static std::atomic<bool> presetDown{false};
 
 // While the knob slider or the pedal picker is open, the jog wheel works the screen instead of moving
 // the selection: the callback passes its clicks and presses to the main loop.
@@ -83,6 +99,8 @@ static std::atomic<bool> screenJogPressed{false};
 static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size) {
     cpuLoad.OnBlockStart();
     hardware.ProcessDigitalControls();
+    presetSwitch.Debounce();
+    presetDown.store(presetSwitch.Pressed(), std::memory_order_relaxed);
 
     // Footswitch N toggles the effect that is currently in position N; so does a tap on its box.
     const uint8_t touchToggles = pendingTouchToggles.exchange(0);
@@ -97,7 +115,11 @@ static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer
     const uint32_t head = paramHead.load(std::memory_order_acquire);
     while (tail != head) {
         const ParamChange &change = paramQueue[tail % kParamQueueSize];
-        change.effect->SetParameterAsMagnitude(change.param, change.magnitude);
+        if (change.isRaw) {
+            change.effect->SetParameterRaw(change.param, change.raw);
+        } else {
+            change.effect->SetParameterAsMagnitude(change.param, change.magnitude);
+        }
         tail++;
     }
     paramTail.store(tail, std::memory_order_release);
@@ -136,6 +158,7 @@ int main(void) {
     const bool boost = true; // 480 MHz instead of 400 MHz
 
     hardware.Init(blockSize, boost);
+    presetSwitch.Init(seed::D0, 0.f, Switch::TYPE_MOMENTARY, Switch::POLARITY_INVERTED); // to ground, internal pull-up
     const float sampleRate = hardware.AudioSampleRate();
 
     // Which five effects the board starts with. Build with `make PEDALBOARD=1 LINEUP=1` (or 2) for another lineup.
@@ -234,6 +257,37 @@ int main(void) {
     // Over 800 means little headroom; at 1000 the audio will crackle or drop out.
     PedalView view;
     view.SetPictureStore(&hardware.seed.qspi); // pictures are saved in flash and drawn only once
+    preset_store::Init(&hardware.seed.qspi);
+
+    // Presets. The preset switch: tap = next preset (its name fills the screen at once; keep tapping
+    // to skip on); 1 s after the last tap the sound changes and the pedals come back. Hold 1 s = back
+    // one. (Hold 4 s = tuner, coming next.) Each timing is one constant, to tune after Eli tries it.
+    constexpr uint32_t kPresetSettleMs = 1000;
+    constexpr uint32_t kPresetBackHoldMs = 1000;
+    constexpr uint32_t kNoPresetsShowMs = 1500;
+    int currentPreset = -1, pendingPreset = -1;
+    bool presetWasDown = false, presetHoldUsed = false;
+    uint32_t presetDownAt = 0, lastPresetStep = 0, overlayHideAt = 0;
+    auto applyPreset = [&](int index) {
+        const preset_store::Preset *p = preset_store::Get(index);
+        if (p == nullptr) {
+            return;
+        }
+        BaseEffectModule *lineup[SlotBoard::kSlotCount];
+        preset_store::Lineup(*p, lineup);
+        for (int i = 0; i < SlotBoard::kSlotCount; i++) {
+            if (lineup[i] == nullptr) {
+                continue;
+            }
+            const int count = p->paramCount[i] < lineup[i]->GetParameterCount() ? p->paramCount[i] : lineup[i]->GetParameterCount();
+            for (int k = 0; k < count; k++) {
+                QueueRawParam(lineup[i], k, p->raw[i][k]);
+            }
+        }
+        board.RequestPreset(lineup, p->enabledMask);
+        currentPreset = index;
+        view.SetPresetName(index, p->name);
+    };
     uint32_t lastScreenTry = 0;
     uint32_t lastCpu = System::GetNow();
     [[maybe_unused]] uint32_t lastCpuDrawn = 0;
@@ -250,14 +304,14 @@ int main(void) {
     //  - touch one card and lift off over another: move that pedal there (the others slide along).
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
     // If the panel stops answering (I2C errors), touch is restarted rather than left dead.
-    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Choose };
+    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Choose, Presets, PresetsButton };
     uint32_t lastTouchPoll = 0;
     uint32_t lastTouchReport = 0;
     uint32_t lastTouchCheck = 0;
     uint32_t lastTouchRestart = 0;
     int touchFailures = 0;
     TouchTarget touchTarget = TouchTarget::None;
-    int touchStartSlot = -1, touchStartKnob = -1, touchStartPick = PedalView::kPickNone;
+    int touchStartSlot = -1, touchStartKnob = -1, touchStartPick = PedalView::kPickNone, touchStartPreset = PedalView::kPresetNone;
     int touchLastX = 0, touchLastY = 0;
     int touchStartX = 0, touchStartY = 0;
     bool touchMoved = false; // moved more than a wobble since it went down
@@ -320,7 +374,12 @@ int main(void) {
                     touchStartSlot = -1;
                     touchStartKnob = -1;
                     touchStartPick = PedalView::kPickNone;
-                    if (view.PickerOpen()) {
+                    if (view.PresetNameShown()) {
+                        touchTarget = TouchTarget::None; // a preset name covers the screen: touch waits
+                    } else if (view.PresetsOpen()) {
+                        touchTarget = TouchTarget::Presets;
+                        touchStartPreset = view.PresetsHitAt(x, y);
+                    } else if (view.PickerOpen()) {
                         touchTarget = TouchTarget::Picker;
                         touchStartPick = view.PickerHitAt(x, y);
                     } else {
@@ -329,6 +388,8 @@ int main(void) {
                         const PedalView::SliderHit hit = view.SliderHitAt(x, y);
                         if (view.ChooseButtonAt(x, y)) {
                             touchTarget = TouchTarget::Choose;
+                        } else if (view.PresetsButtonAt(x, y)) {
+                            touchTarget = TouchTarget::PresetsButton;
                         } else if (hit == PedalView::SliderHit::Track) {
                             touchTarget = TouchTarget::Track;
                         } else if (hit != PedalView::SliderHit::None) {
@@ -386,6 +447,38 @@ int main(void) {
                     }
                     break;
                 }
+                case TouchTarget::Presets: {
+                    const int hit = view.PresetsHitAt(touchLastX, touchLastY);
+                    if (hit == touchStartPreset) {
+                        if (hit == PedalView::kPresetCancel) {
+                            view.ClosePresets(board, jogSelection());
+                        } else if (hit == PedalView::kPresetSaveNew || hit == PedalView::kPresetUpdate) {
+                            const int index = hit == PedalView::kPresetUpdate ? currentPreset : preset_store::Count();
+                            char name[preset_store::kNameLength + 4];
+                            const preset_store::Preset *old = preset_store::Get(index);
+                            if (old != nullptr) {
+                                snprintf(name, sizeof(name), "%s", old->name);
+                            } else {
+                                snprintf(name, sizeof(name), "Preset %d", index + 1); // renaming comes with the keyboard
+                            }
+                            const int saved = preset_store::Save(index, board, name);
+                            if (saved >= 0) {
+                                currentPreset = saved;
+                                view.SetPresetName(saved, name);
+                            }
+                            view.ClosePresets(board, jogSelection());
+                        } else if (hit >= 0) {
+                            applyPreset(hit);
+                            view.ClosePresets(board, jogSelection());
+                        }
+                    }
+                    break;
+                }
+                case TouchTarget::PresetsButton:
+                    if (view.PresetsButtonAt(touchLastX, touchLastY)) {
+                        view.OpenPresets(board, currentPreset);
+                    }
+                    break;
                 case TouchTarget::Choose:
                     if (view.ChooseButtonAt(touchLastX, touchLastY)) {
                         view.OpenPicker(board);
@@ -436,6 +529,10 @@ int main(void) {
             if (jogPressed) {
                 view.ClosePicker(board, jogSelection());
             }
+        } else if (view.PresetsOpen()) {
+            if (jogPressed) {
+                view.ClosePresets(board, jogSelection());
+            }
         } else if (view.SliderOpen()) {
             if (jogSteps != 0) {
                 const int direction = jogSteps > 0 ? -1 : 1;
@@ -449,12 +546,58 @@ int main(void) {
             }
         }
 
+        // Preset switch.
+        const bool presetIsDown = presetDown.load(std::memory_order_relaxed);
+        const int presetCount = preset_store::Count();
+        auto stepPreset = [&](int step) {
+            if (presetCount == 0) {
+                view.ShowPresetName(-1, 0, "No presets yet");
+                overlayHideAt = now + kNoPresetsShowMs;
+                return;
+            }
+            const int from = pendingPreset >= 0 ? pendingPreset : currentPreset;
+            pendingPreset = from < 0 ? (step > 0 ? 0 : presetCount - 1) : (from + step + presetCount) % presetCount;
+            lastPresetStep = now;
+            if (view.PickerOpen()) {
+                view.ClosePicker(board, jogSelection());
+            }
+            if (view.PresetsOpen()) {
+                view.ClosePresets(board, jogSelection());
+            }
+            view.CloseSlider();
+            const preset_store::Preset *p = preset_store::Get(pendingPreset);
+            view.ShowPresetName(pendingPreset, presetCount, p != nullptr ? p->name : "?");
+        };
+        if (screen::Ready()) {
+            if (presetIsDown && !presetWasDown) {
+                presetDownAt = now;
+                presetHoldUsed = false;
+            }
+            if (presetIsDown && !presetHoldUsed && now - presetDownAt >= kPresetBackHoldMs) {
+                presetHoldUsed = true; // short hold: back one
+                stepPreset(-1);
+            }
+            if (!presetIsDown && presetWasDown && !presetHoldUsed) {
+                stepPreset(+1); // tap: next
+            }
+            if (pendingPreset >= 0 && !presetIsDown && now - lastPresetStep >= kPresetSettleMs) {
+                applyPreset(pendingPreset);
+                pendingPreset = -1;
+                view.HidePresetName(board, jogSelection());
+            }
+            if (pendingPreset < 0 && overlayHideAt != 0 && (int32_t)(now - overlayHideAt) >= 0) {
+                overlayHideAt = 0;
+                view.HidePresetName(board, jogSelection());
+            }
+        }
+        presetWasDown = presetIsDown;
+
         if (screen::Ready()) {
             view.Update(board, jogSelection());
             // While nothing is being touched, draw the picker ahead of time, one piece per pass.
             // Then the other pedals' pictures, one at a time (about a second each, so only after two
             // seconds with no finger on the screen; the audio is never held up).
-            if (!fingerDown && !view.PickerOpen() && !view.PreparePickerStep() && !view.SliderOpen() &&
+            if (!fingerDown && !view.PickerOpen() && !view.PresetsOpen() && !view.PresetNameShown() && !view.PreparePickerStep() && !view.SliderOpen() &&
                 now - lastTouchReport >= 2000) {
                 view.PrepareArtStep();
             }

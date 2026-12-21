@@ -2,6 +2,7 @@
 #include "screen.h"
 #include "effect_menu.h"
 #include "pedal_art.h"
+#include "preset_store.h"
 #include "daisy_seed.h"
 #include <math.h>
 #include <stdio.h>
@@ -86,6 +87,7 @@ constexpr int kPlateBottom = 362;
 constexpr int kBarBottom = 62;
 constexpr int kChangeY0 = 10, kChangeY1 = 56; // CHOOSE PEDALS button in the top bar
 constexpr int kChooseX0 = 1010, kChooseX1 = 1264;
+constexpr int kPresetsX0 = 770, kPresetsX1 = 990; // PRESETS button in the top bar
 constexpr int kMinusX0 = 360, kMinusX1 = 420;
 constexpr int kTrackX0 = 440, kTrackX1 = 980;
 constexpr int kPlusX0 = 1000, kPlusX1 = 1060;
@@ -333,6 +335,11 @@ void PedalView::DrawTitle() {
     // (The CPU readout sits under the pedals.)
     screen::Fill(0, 0, screen::kWidth - 1, kBarBottom, screen::kBlack);
     screen::Text(kMargin, 14, "MULTI BORKER 5000", 2, screen::kWhite);
+    if (m_presetName[0] != 0) { // the preset last loaded, between the name and the buttons
+        screen::Text(448, 24, m_presetName, 1, screen::kGrey);
+    }
+    screen::Fill(kPresetsX0, kChangeY0, kPresetsX1, kChangeY1, kButton);
+    screen::TextCentered((kPresetsX0 + kPresetsX1) / 2, kChangeY0 + 14, "PRESETS", 1, screen::kWhite);
     screen::Fill(kChooseX0, kChangeY0, kChooseX1, kChangeY1, kButton);
     const int cx = (kChooseX0 + kChooseX1) / 2;
     screen::Text(cx - 98, kChangeY0 + 14, "CHOOSE PEDALS", 1, screen::kWhite);
@@ -493,7 +500,7 @@ void PedalView::DrawCpu(float cpuAvg) {
     // Whole percent only, and only when it changes: every redraw is a burst of SPI traffic,
     // which the breadboard wiring couples into the audio as a faint tick.
     m_cpuLast = cpuAvg;
-    if (m_picker.open) {
+    if (m_picker.open || m_presets.open || m_overlay) {
         return;
     }
     const int percent = (int)(cpuAvg * 100.0f + 0.5f);
@@ -581,8 +588,8 @@ void PedalView::DrawAll(SlotBoard &board, int selected, float cpuAvg) {
 }
 
 void PedalView::Update(SlotBoard &board, int selected) {
-    if (m_picker.open) {
-        return; // the picker covers the board; ClosePicker() redraws it
+    if (m_picker.open || m_presets.open || m_overlay) {
+        return; // the picker, presets page or a preset name covers the board; closing it redraws it
     }
     // A slider whose effect has left the board closes itself.
     if (m_slider.open && board.FindEffect(m_slider.effect) < 0) {
@@ -844,7 +851,146 @@ int PedalView::SlotAt(int x, int y) {
 bool PedalView::IsSwitchArea(int y) { return y >= kBandTop - 4 && y <= kBottom + 6; }
 
 bool PedalView::ChooseButtonAt(int x, int y) const {
-    return !m_slider.open && !m_picker.open && y <= kBarBottom + 8 && x >= kChooseX0 - 10;
+    return !m_slider.open && !m_picker.open && !m_presets.open && !m_overlay && y <= kBarBottom + 8 && x >= kChooseX0 - 10;
+}
+
+bool PedalView::PresetsButtonAt(int x, int y) const {
+    return !m_slider.open && !m_picker.open && !m_presets.open && !m_overlay && y <= kBarBottom + 8 && x >= kPresetsX0 - 10 &&
+           x <= kPresetsX1 + 8;
+}
+
+// ---------------------------------------------------------------- presets
+
+namespace {
+// The PRESETS page: CANCEL, UPDATE (save over the preset last loaded) and SAVE NEW along the top,
+// then the saved presets as a 4 x 4 grid of named tiles (the first 16 for now).
+constexpr int kPresetCols = 4, kPresetRows = 4;
+constexpr int kPresetTileW = (kPickX1 - kPickX0 - (kPresetCols - 1) * kPickGap) / kPresetCols;
+constexpr int kPresetTileH = (kPickY1 - kPickY0 - (kPresetRows - 1) * kPickGap) / kPresetRows;
+int PresetTileX(int i) { return kPickX0 + (i % kPresetCols) * (kPresetTileW + kPickGap); }
+int PresetTileY(int i) { return kPickY0 + (i / kPresetCols) * (kPresetTileH + kPickGap); }
+int PresetTiles() {
+    const int n = preset_store::Count();
+    return n < kPresetCols * kPresetRows ? n : kPresetCols * kPresetRows;
+}
+} // namespace
+
+void PedalView::SetPresetName(int index, const char *name) {
+    if (index < 0 || name == nullptr) {
+        m_presetName[0] = 0;
+    } else {
+        snprintf(m_presetName, sizeof(m_presetName), "%d  %s", index + 1, name);
+    }
+    if (!m_slider.open && !m_picker.open && !m_presets.open && !m_overlay && screen::Ready()) {
+        DrawTitle();
+    }
+}
+
+void PedalView::OpenPresets(SlotBoard &board, int current) {
+    if (m_slider.open) {
+        CloseSlider();
+        Update(board, -1);
+    }
+    m_presets.open = true;
+    m_presets.current = current;
+    screen::CopyRect(0, 0, 0, screen::kWidth - 1, screen::kHeight - 1, kBoardSavePage, 0, 0);
+    DrawPresets();
+}
+
+void PedalView::DrawPresets() {
+    // Drawn off-screen, then shown in one go.
+    screen::DrawToPage(1);
+    screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
+    screen::Text(kMargin, kTitleY, "PRESETS", 2, screen::kWhite);
+    screen::Fill(kCancelX0, kPickBtnY0, kCancelX1, kPickBtnY1, kButton);
+    screen::TextCentered((kCancelX0 + kCancelX1) / 2, kPickBtnY0 + 12, "CANCEL", 1, screen::kWhite);
+    const bool canUpdate = m_presets.current >= 0;
+    screen::Fill(kResetX0, kPickBtnY0, kResetX1, kPickBtnY1, canUpdate ? kButton : kPanel);
+    screen::TextCentered((kResetX0 + kResetX1) / 2, kPickBtnY0 + 12, "UPDATE", 1, canUpdate ? screen::kWhite : kGreyedName);
+    screen::Fill(kDoneBtnX0, kPickBtnY0, kDoneBtnX1, kPickBtnY1, screen::kWhite);
+    screen::TextCentered((kDoneBtnX0 + kDoneBtnX1) / 2, kPickBtnY0 + 12, "SAVE NEW", 1, screen::kBlack);
+    const int tiles = PresetTiles();
+    if (tiles == 0) {
+        screen::TextCentered(screen::kWidth / 2, 180, "NO PRESETS YET", 2, screen::kWhite);
+        screen::TextCentered(screen::kWidth / 2, 240, "Set up the pedals, then tap SAVE NEW.", 1, screen::kGrey);
+    }
+    for (int i = 0; i < tiles; i++) {
+        const preset_store::Preset *p = preset_store::Get(i);
+        const int x0 = PresetTileX(i), y0 = PresetTileY(i), x1 = x0 + kPresetTileW - 1, y1 = y0 + kPresetTileH - 1;
+        screen::Fill(x0, y0, x1, y1, kPanel);
+        if (i == m_presets.current) {
+            screen::Frame(x0, y0, x1, y1, 4, screen::kWhite);
+        }
+        char number[8];
+        snprintf(number, sizeof(number), "%d", i + 1);
+        screen::Text(x0 + 10, y0 + 8, number, 1, screen::kGrey, true);
+        char name[preset_store::kNameLength + 4];
+        Upper(name, sizeof(name), p != nullptr ? p->name : "?");
+        screen::TextCentered((x0 + x1) / 2, y0 + kPresetTileH / 2 - 10, name, 1, screen::kWhite);
+    }
+    screen::DrawToPage(0);
+    screen::CopyRect(1, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+}
+
+void PedalView::ClosePresets(SlotBoard &board, int selected) {
+    if (!m_presets.open) {
+        return;
+    }
+    m_presets.open = false;
+    screen::CopyRect(kBoardSavePage, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+    DrawTitle(); // the preset name in the top bar may have changed
+    Update(board, selected);
+}
+
+int PedalView::PresetsHitAt(int x, int y) const {
+    if (!m_presets.open) {
+        return kPresetNone;
+    }
+    if (y <= kPickBtnY1 + 6) {
+        if (x >= kCancelX0 - 6 && x <= kCancelX1 + 8) {
+            return kPresetCancel;
+        }
+        if (x >= kResetX0 - 8 && x <= kResetX1 + 8) {
+            return m_presets.current >= 0 ? kPresetUpdate : kPresetNone;
+        }
+        if (x >= kDoneBtnX0 - 6) {
+            return kPresetSaveNew;
+        }
+        return kPresetNone;
+    }
+    for (int i = 0; i < PresetTiles(); i++) {
+        const int x0 = PresetTileX(i), y0 = PresetTileY(i);
+        if (x >= x0 - kPickGap / 2 && x < x0 + kPresetTileW + kPickGap / 2 && y >= y0 - kPickGap / 2 &&
+            y < y0 + kPresetTileH + kPickGap / 2) {
+            return i;
+        }
+    }
+    return kPresetNone;
+}
+
+void PedalView::ShowPresetName(int index, int count, const char *name) {
+    // Full screen, at once: big enough to read from standing height.
+    m_overlay = true;
+    screen::DrawToPage(1);
+    screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
+    char line[32];
+    if (index >= 0) {
+        snprintf(line, sizeof(line), "PRESET %d OF %d", index + 1, count);
+        screen::TextCentered(screen::kWidth / 2, 110, line, 2, screen::kGrey);
+    }
+    char upper[preset_store::kNameLength + 4];
+    Upper(upper, sizeof(upper), name);
+    screen::TextCentered(screen::kWidth / 2, 175, upper, 3, screen::kWhite);
+    screen::DrawToPage(0);
+    screen::CopyRect(1, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+}
+
+void PedalView::HidePresetName(SlotBoard &board, int selected) {
+    if (!m_overlay) {
+        return;
+    }
+    m_overlay = false;
+    DrawAll(board, selected, m_cpuLast);
 }
 
 int PedalView::KnobAt(SlotBoard &board, int slot, int x, int y) const {

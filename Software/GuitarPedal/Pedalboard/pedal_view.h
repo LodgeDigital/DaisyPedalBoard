@@ -70,6 +70,31 @@ class PedalView {
     /** True if a tap at this height switches a pedal on or off (name band and footplate only). */
     static bool IsSwitchArea(int y);
 
+    // ---- Presets ----
+
+    static constexpr int kPresetNone = -1;
+    static constexpr int kPresetCancel = -2;
+    static constexpr int kPresetUpdate = -3;  // save over the preset last loaded
+    static constexpr int kPresetSaveNew = -4; // save the board as a new preset
+
+    /** True if a point is on the PRESETS button (top bar). */
+    bool PresetsButtonAt(int x, int y) const;
+    bool PresetsOpen() const { return m_presets.open; }
+    /** Cover the board with the presets page; `current` (or -1) is framed and can be updated. */
+    void OpenPresets(SlotBoard &board, int current);
+    /** Redraw the presets page (after a save). */
+    void DrawPresets();
+    void ClosePresets(SlotBoard &board, int selected);
+    /** What a point hits: kPresetCancel, kPresetUpdate, kPresetSaveNew, a preset index, or kPresetNone. */
+    int PresetsHitAt(int x, int y) const;
+    /** The preset now loaded, shown in the top bar (index -1: none). */
+    void SetPresetName(int index, const char *name);
+    /** Full-screen preset name while the preset switch is being tapped (index -1: just the text). */
+    void ShowPresetName(int index, int count, const char *name);
+    bool PresetNameShown() const { return m_overlay; }
+    /** Take the name away and draw the board again. */
+    void HidePresetName(SlotBoard &board, int selected);
+
     /** True if a point is on the CHOOSE PEDALS button (top bar; false while the slider or picker is open). */
     bool ChooseButtonAt(int x, int y) const;
 
@@ -138,6 +163,13 @@ class PedalView {
     void DrawPickerTile(int tile);
     Picker m_picker;
     int m_pickerPrepared = 0; // PreparePickerStep() calls done
+    struct Presets {
+        bool open = false;
+        int current = -1;
+    };
+    Presets m_presets;
+    bool m_overlay = false; // a preset name covers the screen
+    char m_presetName[32] = "";
     int m_cpuShown = -1;
     float m_cpuLast = 0.0f;
 };

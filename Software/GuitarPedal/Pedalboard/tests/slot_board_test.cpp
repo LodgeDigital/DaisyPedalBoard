@@ -420,6 +420,20 @@ static void test_lineup() {
     NEAR(runSettled(b, 1.0f), 2.0f, "only a (x2) is on");
 }
 
+static void test_preset() {
+    MathEffect a(2, 0), c(1, 5), d(3, 1);
+    BaseEffectModule *fx[5] = {&a, &c, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.Init(kSR, false, fx, 0b01); // a on, c off
+    runSettled(b, 1.0f);
+    BaseEffectModule *next[5] = {&c, nullptr, &d, &a, nullptr};
+    CHECK(b.RequestPreset(next, 0b00101), "preset queued"); // c on, d on, a off
+    runSettled(b, 1.0f);
+    CHECK(b.GetEffectAt(0) == &c && b.IsEnabled(0) && c.IsEnabled(), "kept effect takes the preset's on state");
+    CHECK(b.GetEffectAt(2) == &d && b.IsEnabled(2), "new effect can arrive switched on");
+    CHECK(b.GetEffectAt(3) == &a && !b.IsEnabled(3) && !a.IsEnabled(), "kept effect takes the preset's off state");
+}
+
 int main() {
     test_series_order_and_move();
     test_move_insert_semantics();
@@ -436,6 +450,7 @@ int main() {
     test_standalone_starting_state_and_moves();
     test_standalone_registration_limits();
     test_lineup();
+    test_preset();
     if (g_failures == 0) std::printf("All SlotBoard and JogNavigator tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

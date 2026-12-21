@@ -111,6 +111,10 @@ class SlotBoard {
      */
     bool RequestLineup(BaseEffectModule *const effects[kSlotCount]);
 
+    /** As RequestLineup, but every pedal then takes the on/off state in `enabledMask` (bit i =
+        position i on), as when loading a preset. */
+    bool RequestPreset(BaseEffectModule *const effects[kSlotCount], uint8_t enabledMask);
+
     /** Effect currently in a position, or nullptr. */
     BaseEffectModule *GetEffectAt(int position) const;
 
@@ -141,6 +145,8 @@ class SlotBoard {
         uint8_t b = 0; // Move: to.
         BaseEffectModule *effect = nullptr;
         BaseEffectModule *lineup[kSlotCount] = {}; // Lineup: effect per position
+        bool setStates = false;                     // Lineup: apply enabledMask too (a preset)
+        uint8_t enabledMask = 0;
     };
 
     struct Slot {

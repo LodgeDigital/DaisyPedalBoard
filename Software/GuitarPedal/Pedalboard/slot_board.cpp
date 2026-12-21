@@ -292,6 +292,17 @@ bool SlotBoard::RequestLineup(BaseEffectModule *const effects[kSlotCount]) {
     return Enqueue(c);
 }
 
+bool SlotBoard::RequestPreset(BaseEffectModule *const effects[kSlotCount], uint8_t enabledMask) {
+    Command c;
+    c.type = CommandType::Lineup;
+    for (int i = 0; i < kSlotCount; i++) {
+        c.lineup[i] = effects[i];
+    }
+    c.setStates = true;
+    c.enabledMask = enabledMask;
+    return Enqueue(c);
+}
+
 BaseEffectModule *SlotBoard::GetEffectAt(int position) const {
     if (position < 0 || position >= kSlotCount) {
         return nullptr;
@@ -426,6 +437,11 @@ void SlotBoard::ApplyCommand(const Command &c) {
         }
         for (int i = 0; i < kSlotCount; i++) {
             m_slots[i] = next[i];
+            if (c.setStates && m_slots[i].effect != nullptr) {
+                // A preset: on/off as saved (the fade carries on from where it was, so no click).
+                m_slots[i].enabled = (c.enabledMask >> i) & 1;
+                m_slots[i].effect->SetEnabled(m_slots[i].enabled);
+            }
         }
     }
 

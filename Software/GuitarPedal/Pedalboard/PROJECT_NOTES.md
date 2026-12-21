@@ -258,6 +258,14 @@ Stops on the last song ("End of set") rather than looping.
 - Hold 4 s: full-screen tuner, output to the amp muted, "Tap the preset button again to close." One tap closes it.
 - Each timing is one constant in the code, so it is easy to change after Eli tries it.
 
+**Presets, first part (built 2026-12-21, pedalboard_presets_v1.bin, not yet bench-tested).** preset_store.cpp keeps up to 64
+presets in QSPI from 0x7C0000 (one 4 KB sector each: magic, format 1, name, effect names, on/off mask, raw values of up to 16
+params per pedal). PRESETS button in the top bar opens a 4 x 4 page: tap a preset to load it, SAVE NEW (named "Preset n"
+until the keyboard exists), UPDATE (save over the one last loaded), CANCEL. The loaded preset's number and name show in the top
+bar. Preset switch on D0 (pin 1, to ground): tap = next (wraps), hold 1 s = back one, name full screen, sound changes 1 s after
+the last step (SlotBoard::RequestPreset applies the on/off states). Still to do: naming keyboard, delete, more than 16 on the
+page, tuner on a 4 s hold, set lists.
+
 **Other decisions.** No touchscreen lock while playing (he has to crouch to reach it). Delay and reverb tails ring out when switched off:
 SlotBoard must keep processing a switched-off delay or reverb with its input muted until the tail dies (today it cuts the tail).
 
