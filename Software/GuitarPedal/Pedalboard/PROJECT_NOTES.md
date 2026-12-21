@@ -156,6 +156,8 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   part only works on the pixels near it and the vertical blur runs row by row (2.7x faster on a PC, same look), and
   finished pictures are saved in the QSPI flash (offset 4 MB, 36 x 4 KB per picture, 8-byte tag = magic + hash of name,
   labels and kArtVersion), so each is drawn once; later starts just load and send. Bump kArtVersion when the look changes.
+  Restart: load 0 ms, send 0.635 s. Then (Anthony OK) timing line removed and pixel sends moved to SPI /2 (about
+  0.39 s per pedal, about 2 s for the board): pedalboard_pictures_v3.bin. Back to PS_4 in screen.cpp if speckles appear.
 
 ## Input buffer as built (breadboard)
 

@@ -154,7 +154,6 @@ static float DSY_SDRAM_BSS s_artScratch[pedal_art::kScratchFloats];
 static bool s_artReady[kArtMax];
 static bool s_artMissing[kArtMax]; // no artwork for this effect: drawn the old flat way
 static uint32_t s_artDrawMs = 0, s_artSendMs = 0;
-static bool s_artFromFlash = false;
 
 // Finished pictures are also saved in the Seed's 8 MB flash chip, so each one is only ever drawn
 // once (after a firmware update that changes the artwork, they are drawn again). The program
@@ -221,8 +220,7 @@ bool EnsureArt(BaseEffectModule *effect) {
     const uint32_t offset = kFlashArtBase + (uint32_t)index * kFlashArtSlot;
     const uint16_t *pixels = s_artPixels;
     const uint32_t *tag = s_flash != nullptr ? (const uint32_t *)s_flash->GetData(offset + kArtBytes) : nullptr;
-    s_artFromFlash = tag != nullptr && tag[0] == kArtMagic && tag[1] == key;
-    if (s_artFromFlash) {
+    if (tag != nullptr && tag[0] == kArtMagic && tag[1] == key) {
         pixels = (const uint16_t *)s_flash->GetData(offset); // read straight from the flash chip
     } else {
         pedal_art::Card(effect->GetName(), count, labelPtrs, s_artPixels, s_artScratch);
@@ -243,12 +241,6 @@ bool EnsureArt(BaseEffectModule *effect) {
     s_artDrawMs = t1 - t0;
     s_artSendMs = daisy::System::GetNow() - t1;
     s_artReady[index] = true;
-    // Bench timing, small under the first pedal (for tuning; goes once the speeds are settled).
-    char text[64];
-    snprintf(text, sizeof(text), "%s: %s %lu ms, send %lu ms   ", effect->GetName(), s_artFromFlash ? "load" : "draw+save",
-             (unsigned long)s_artDrawMs, (unsigned long)s_artSendMs);
-    screen::Fill(kMargin, kBottom + 8, kMargin + 60 * 7, kBottom + 8 + 12, screen::kBlack);
-    screen::Text(kMargin, kBottom + 8, text, 1, screen::kGrey, true);
     return true;
 }
 

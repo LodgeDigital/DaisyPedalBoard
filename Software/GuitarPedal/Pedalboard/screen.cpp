@@ -636,7 +636,7 @@ uint16_t ReadPixel(int page, int x, int y)
 // active window, which the controller fills in portrait raster order. The picture is landscape,
 // so it is walked in the order that lands each pixel in the right place (LANDSCAPE_ROTATION 2:
 // portrait x = landscape y, portrait y = 1279 - landscape x). One byte per SPI exchange, low byte
-// first, as the RA8876/LT7683 serial interface expects. A 236 x 297 pedal takes about 0.6 s.
+// first, as the RA8876/LT7683 serial interface expects. A 236 x 297 pedal takes about 0.4 s.
 void WritePixels(int x0, int y0, int w, int h, const uint16_t* pixels)
 {
     if(!s_ready || w <= 0 || h <= 0 || x0 < 0 || y0 < 0 || x0 + w > LAND_W || y0 + h > LAND_H)
@@ -650,11 +650,12 @@ void WritePixels(int x0, int y0, int w, int h, const uint16_t* pixels)
     Reg16(0x5F, px0); // write cursor at the window's top-left
     Reg16(0x61, py0);
     LcdCmd(0x04);
-    // The pixel data goes at a quarter of the SPI clock's input instead of a 64th: every speed up to
-    // /2 sent pictures without a single wrong pixel on the breadboard (2026-12-21); /4 leaves margin.
-    // Register traffic and reads stay at the proven /64.
+    // The pixel data goes at half the SPI clock's input instead of a 64th: every speed up to /2 sent
+    // pictures without a single wrong pixel on the breadboard (2026-12-21), and /2 is in use since
+    // (Anthony's OK). If pictures ever show speckles, go back to PS_4. Register traffic and reads stay
+    // at the proven /64.
     const SpiHandle::Config::BaudPrescaler normal = s_prescaler;
-    s_prescaler = SpiHandle::Config::BaudPrescaler::PS_4;
+    s_prescaler = SpiHandle::Config::BaudPrescaler::PS_2;
     LtInitSpi();
     for(int row = 0; row < w; row++) // portrait rows run from the picture's right edge to its left
     {
