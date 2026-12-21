@@ -6,6 +6,7 @@
 #include "screen.h"
 #include "screen_font.h"
 #include "daisy_seed.h"
+#include "stm32h7xx_hal.h"
 
 using namespace daisy;
 using namespace daisy::seed;
@@ -512,13 +513,53 @@ void TextCentered(int cx, int y, const char* text, int scale, uint16_t color)
 
 static bool s_touchReady = false;
 
+// The GT911 pulses its INT line (D3 = PC9) whenever it has new touch data, so the pedal only talks
+// to it over I2C after a pulse, not all the time: constant I2C polling was audible on the breadboard.
+static volatile bool s_touchEvent = false;
+
+extern "C" void EXTI9_5_IRQHandler()
+{
+    if(__HAL_GPIO_EXTI_GET_IT(GPIO_PIN_9))
+    {
+        __HAL_GPIO_EXTI_CLEAR_IT(GPIO_PIN_9);
+        s_touchEvent = true;
+    }
+}
+
+static void TouchIrqInit()
+{
+    __HAL_RCC_SYSCFG_CLK_ENABLE();
+    GPIO_InitTypeDef g = {};
+    g.Pin   = GPIO_PIN_9;
+    g.Mode  = GPIO_MODE_IT_RISING_FALLING; // the panel's pulse polarity is set in its own config; take either edge
+    g.Pull  = GPIO_NOPULL;
+    g.Speed = GPIO_SPEED_FREQ_LOW;
+    HAL_GPIO_Init(GPIOC, &g);
+    __HAL_GPIO_EXTI_CLEAR_IT(GPIO_PIN_9);
+    HAL_NVIC_SetPriority(EXTI9_5_IRQn, 15, 0); // lowest priority: never delays audio
+    HAL_NVIC_EnableIRQ(EXTI9_5_IRQn);
+}
+
 bool TouchStart()
 {
     if(!s_ready)
         return false;
     uint8_t id[4] = {0};
     s_touchReady = TouchInit() && GtRead(0x8140, id, 4) && id[0] == '9' && id[1] == '1' && id[2] == '1';
+    if(s_touchReady)
+    {
+        GtWrite1(0x814E, 0); // clear anything pending so the next touch raises a fresh pulse
+        TouchIrqInit();
+    }
     return s_touchReady;
+}
+
+bool TouchEvent()
+{
+    if(!s_touchEvent)
+        return false;
+    s_touchEvent = false;
+    return true;
 }
 
 int ReadTouch(int& x, int& y)

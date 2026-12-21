@@ -24,6 +24,9 @@ void TextCentered(int cx, int y, const char* text, int scale, uint16_t color);
 /** Start the touch panel (GT911). Call after Init() succeeds. False if it does not answer. */
 bool TouchStart();
 
+/** True (once) if the panel has signalled new touch data since the last call. Cheap: no bus traffic. */
+bool TouchEvent();
+
 /** Number of fingers down (0..5), or -1 if touch is not running or the read failed.
     x, y: first finger, in the same landscape pixels as drawing. One short I2C exchange. */
 int ReadTouch(int& x, int& y);

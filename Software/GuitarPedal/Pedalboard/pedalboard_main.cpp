@@ -189,7 +189,8 @@ int main(void) {
     [[maybe_unused]] uint32_t lastCpuDrawn = 0;
     bool screenTried = false;
     // Touch: a tap on a box toggles it; touching one box and lifting off over another moves the
-    // effect there (the others slide along, as with the jog wheel). Polled every 25 ms.
+    // effect there (the others slide along, as with the jog wheel). The panel is read only after it
+    // signals new data, plus every 25 ms while a finger is down so a lift-off is never missed.
     uint32_t lastTouchPoll = 0;
     int touchStartSlot = -1;
     int touchLastX = 0, touchLastY = 0;
@@ -207,7 +208,8 @@ int main(void) {
             }
             lastScreenTry = System::GetNow();
         }
-        if (screen::Ready() && now - lastTouchPoll >= 25) {
+        const bool touchEvent = screen::Ready() && screen::TouchEvent();
+        if (touchEvent || (fingerDown && now - lastTouchPoll >= 25)) {
             lastTouchPoll = now;
             int x = 0, y = 0;
             const int fingers = screen::ReadTouch(x, y);
