@@ -763,6 +763,11 @@ void TextLargeCentered(int cx, int y, const char* text, uint16_t color)
     DrawText(kLargeFont, cx - TextLargeWidth(text) / 2, y, text, 1, color);
 }
 
+void TextLargeScaledCentered(int cx, int y, const char* text, int scale, uint16_t color)
+{
+    DrawText(kLargeFont, cx - TextLargeWidth(text) * scale / 2, y, text, scale, color);
+}
+
 void TextCentered(int cx, int y, const char* text, int scale, uint16_t color, bool small)
 {
     Text(cx - TextWidth(text, scale, small) / 2, y, text, scale, color, small);

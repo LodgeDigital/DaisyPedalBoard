@@ -334,9 +334,12 @@ void PedalView::DrawTitle() {
     // The top bar: the name, and CHOOSE PEDALS, which opens the pedal picker.
     // (The CPU readout sits under the pedals.)
     screen::Fill(0, 0, screen::kWidth - 1, kBarBottom, screen::kBlack);
-    screen::Text(kMargin, 14, "MULTI BORKER 5000", 2, screen::kWhite);
-    if (m_presetName[0] != 0) { // the preset last loaded, between the name and the buttons
-        screen::Text(448, 24, m_presetName, 1, screen::kGrey);
+    // The preset last loaded, as big as fits, so it's easy to check from standing height
+    // (Anthony 2026-12-21: no pedal name up here, the preset name instead).
+    if (m_presetName[0] != 0) {
+        char upper[sizeof(m_presetName)];
+        Upper(upper, sizeof(upper), m_presetName);
+        screen::Text(kMargin, 11, upper, 2, screen::kWhite);
     }
     screen::Fill(kPresetsX0, kChangeY0, kPresetsX1, kChangeY1, kButton);
     screen::TextCentered((kPresetsX0 + kPresetsX1) / 2, kChangeY0 + 14, "PRESETS", 1, screen::kWhite);
@@ -879,7 +882,7 @@ void PedalView::SetPresetName(int index, const char *name) {
     if (index < 0 || name == nullptr) {
         m_presetName[0] = 0;
     } else {
-        snprintf(m_presetName, sizeof(m_presetName), "%d  %s", index + 1, name);
+        snprintf(m_presetName, sizeof(m_presetName), "%s", name);
     }
     if (!m_slider.open && !m_picker.open && !m_presets.open && !m_overlay && screen::Ready()) {
         DrawTitle();
@@ -976,11 +979,16 @@ void PedalView::ShowPresetName(int index, int count, const char *name) {
     char line[32];
     if (index >= 0) {
         snprintf(line, sizeof(line), "PRESET %d OF %d", index + 1, count);
-        screen::TextCentered(screen::kWidth / 2, 110, line, 2, screen::kGrey);
+        screen::TextCentered(screen::kWidth / 2, 60, line, 2, screen::kGrey);
     }
     char upper[preset_store::kNameLength + 4];
     Upper(upper, sizeof(upper), name);
-    screen::TextCentered(screen::kWidth / 2, 175, upper, 3, screen::kWhite);
+    // The name as big as fits across the screen: the large font (16 x 32) up to 5 times over.
+    const int letters = (int)strlen(upper) > 0 ? (int)strlen(upper) : 1;
+    int scale = (screen::kWidth - 40) / (letters * 16);
+    scale = scale > 5 ? 5 : (scale < 1 ? 1 : scale);
+    const int top = index >= 0 ? 170 : 200 - 16 * scale;
+    screen::TextLargeScaledCentered(screen::kWidth / 2, top + (5 - scale) * 12, upper, scale, screen::kWhite);
     screen::DrawToPage(0);
     screen::CopyRect(1, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
 }
