@@ -1,7 +1,8 @@
 """Shaded compact-pedal artwork for the pedal screen.
 
-Usage: python3 make_pedal_art.py OUT_DIR
-Writes board_mockup.png (five pedals as the board shows them) and one PNG per pedal.
+Usage: python3 make_pedal_art.py OUT_DIR [all]
+Writes board_mockup.png (five pedals as the board shows them) and one PNG per pedal; with `all`,
+every menu effect (pedals/NN_name.png) and a contact sheet all_pedals.png.
 
 How it is drawn: every part (painted body, recessed name plate, metal footplate, rubber pad,
 screws, knobs) is described as a height map plus a surface colour and shine. The height map gives
@@ -190,9 +191,54 @@ PEDALS = [
     ("Reverb", (73, 187, 91), True, [("Time", .6), ("Damp", .5), ("Mix", .4)], True),
 ]
 
+# Every effect in the menu, in menu order: name, colour and text colour as in pedal_view.cpp kLooks,
+# first four knob labels as KnobLabel() shortens them.
+ALL = [
+    ("Boost", (235, 36, 41), False, ["Gain"]),
+    ("Overdrive", (240, 200, 0), True, ["Drive", "Level"]),
+    ("Distortion", (255, 140, 0), True, ["Level", "Gain", "Tone", "Type"]),
+    ("Metal", (110, 110, 110), False, ["Gain", "Level", "Low", "Mid"]),
+    ("Crusher", (200, 60, 160), False, ["Level", "Bits", "Rate", "Track"]),
+    ("Comp", (70, 170, 230), True, ["Level", "Ratio", "Thresh", "Attack"]),
+    ("Noise Gate", (70, 70, 90), False, ["Thresh", "Attack", "Rel", "Hold"]),
+    ("GraphicEQ", (210, 210, 210), True, ["100", "200", "400", "800"]),
+    ("ParaEQ", (180, 180, 200), True, ["Low Hz", "Mid Hz", "Hi Hz", "Low dB"]),
+    ("Chorus", (23, 142, 148), False, ["Wet", "Delay", "Rate", "Depth"]),
+    ("Phaser", (239, 101, 29), True, ["Mix", "Rate", "Depth", "Fdbk"]),
+    ("Flanger", (150, 90, 200), False, ["Mix", "Manual", "Rate", "Depth"]),
+    ("Tremolo", (60, 90, 200), False, ["Wave", "Depth", "Freq", "Shape"]),
+    ("Harm Trem", (90, 120, 220), False, ["Speed", "Depth"]),
+    ("AutoPan", (225, 89, 174), False, ["Wet", "Shape", "Rate", "Stereo"]),
+    ("Chopper", (200, 200, 60), True, ["Wet", "Tempo", "Duty", "Patt"]),
+    ("Delay", (225, 225, 225), True, ["Time", "Fdbk", "Mix", "Mode"]),
+    ("Multi Delay", (200, 200, 255), True, ["Wet", "Left", "Right", "Fdbk"]),
+    ("Tape Delay", (150, 110, 70), False, ["Time", "Mix", "Repeat", "Mode"]),
+    ("Dual Echo", (100, 200, 220), True, ["Time", "Fdbk", "Level", "Depth"]),
+    ("GranDelay", (130, 100, 200), False, ["Size", "Mix", "Pitch", "Spread"]),
+    ("Reverb", (73, 187, 91), True, ["Time", "Damp", "Mix"]),
+    ("Pitch", (60, 60, 180), False, ["Semi", "XFade", "Dir", "Mode"]),
+]
+
+
+def render_all(out):
+    """Every effect, knobs at half way, LED off: one PNG each plus a contact sheet."""
+    os.makedirs(os.path.join(out, "pedals"), exist_ok=True)
+    cols = 6
+    rows = (len(ALL) + cols - 1) // cols
+    sheet = Image.new("RGB", (cols * (W + 12) + 12, rows * (H + 12) + 12), (0, 0, 0))
+    for i, (name, color, dark, labels) in enumerate(ALL):
+        c = card(name, color, dark, [(lab, 0.5) for lab in labels], False, (i % 5) + 1)
+        c.save(os.path.join(out, "pedals", "%02d_%s.png" % (i, name.lower().replace(" ", "_"))))
+        sheet.paste(c, (12 + (i % cols) * (W + 12), 12 + (i // cols) * (H + 12)))
+    sheet.save(os.path.join(out, "all_pedals.png"))
+
+
 if __name__ == "__main__":
     out = sys.argv[1]
     os.makedirs(out, exist_ok=True)
+    if len(sys.argv) > 2 and sys.argv[2] == "all":
+        render_all(out)
+        sys.exit(0)
     board = Image.new("RGB", (1280, 400), (0, 0, 0))
     d = ImageDraw.Draw(board)
     d.text((16, 14), "MULTI BORKER 5000", font=ImageFont.truetype(MONO, 36), fill="white")

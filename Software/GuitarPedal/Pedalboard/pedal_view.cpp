@@ -121,7 +121,7 @@ void KnobLabel(char *dst, size_t size, const char *name) {
         {"Delay L ms", "Left"},  {"Delay R ms", "Right"},  {"Dist Type", "Type"},   {"Pitch Tracking", "Track"},
         {"Threshold", "Thresh"}, {"Atk [ms]", "Attack"},   {"Rel [ms]", "Rel"},     {"Hold [ms]", "Hold"},
         {"Low Freq", "Low Hz"},  {"Mid Freq", "Mid Hz"},   {"High Freq", "Hi Hz"},  {"Low Gain", "Low dB"},
-        {"LFO Freq", "Rate"},    {"LFO Depth", "Depth"},   {"Feedback", "Fdbk"},    {"Osc Wave", "Wave"},
+        {"LFO Freq", "Rate"},    {"LFO Depth", "Depth"},   {"Feedback", "Fdbk"},    {"Osc Wave", "Shape"},
         {"Osc Freq", "Rate"},    {"Pattern", "Patt"},      {"Wet %", "Wet"},        {"Repeats", "Repeat"},
         {"Size(ms)", "Size"},    {"Semitone", "Semi"},     {"Crossfade", "XFade"},  {"Direction", "Dir"},
     };
