@@ -5,7 +5,7 @@ A running record so nothing is lost between work sessions. Newest facts win; cor
 ## What this is
 
 A multi-effects guitar pedal for Eli, built round a Daisy Seed 3. Five effect slots shown on a 7.84" 1280x400 capacitive touchscreen
-(BuyDisplay ER-TFTM0784-2, ordered, not yet arrived), five stomp switches, a sixth PRESET stomp switch (planned), a jog wheel,
+(BuyDisplay ER-TFTM0784-2, arrived and working on the bench 2026-12-21), five stomp switches, a sixth PRESET stomp switch (planned), a jog wheel,
 five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby project: vendor and demo code is reused freely.
 
 ## Decisions
@@ -26,8 +26,11 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
 - Input buffer built and working on the breadboard (see "Input buffer as built"): MCP6022-I/P op-amp follower with 2 x 100 kohm bias. **MCP6022-I/P arrived 2026-12-19.** AGND must be tied to DGND for audio.
   Powered from **pin 38 (3V3D), not pin 21**: on the bench pin 21 (3V3A) read 4.08 V, while pin 38 read 3.19 V. Chip rated 2.5 to 5.5 V, but
   powering it from 3.3 V keeps its output within the Seed's audio input range. Step 1 passed (pin 8 = 3.19 V, pin 4 = 0 V). Pin 1 is the dot (lower-left when the text reads upright).
-- Display module is the **pin header, 4-wire SPI** version (not the ZIF flat cable). Needs female-to-male jumpers. Check solder jumpers J23/J24
-  (see DisplayBringUp/README.md) and the header pin numbering when it arrives.
+- Display module is the **pin header, 4-wire SPI** version (not the ZIF flat cable). Controller chip is an **LT7683** (marked 2435-L02),
+  although the vendor datasheet says RA8876. Bring-up passed all five stages on 2026-12-21: see "Display bring-up results".
+- Effect menu (decided 2026-12-21): everything already tested, all tone and drive, all modulation, all time-based, the pitch effects
+  (Pitch Shifter, PolyOctave, SciFi), Looper, Tuner and Metronome, and CloudSeed if CPU allows. Left out: amp modelling (NAM), Scope,
+  instrument effects, Pluck Echo (not built by default, failed to link), Reverb-Delay (name clash with Delay), Dattorro Reverb (GPL-3, off by default).
 - Stomp switches: Cenpek momentary, 12 mm thread, two terminals, normally open. Plunger cap may need to be larger (FEATURE_IDEAS.md).
   The switches were measured with callipers earlier and the enclosure drawings were adapted from that: switch holes are Ø12.5 mm,
   and the body depth was checked and fits under the top with enough clearance. The exact calliper figures were not written down.
@@ -51,9 +54,9 @@ Seed with USB on the left: top row pins 40 to 21 left to right, bottom row pins 
 
 Not 5 V tolerant: D17, D18, D21, D22, D23. Pin 38 is 3V3D (always 3.3 V). Pin 21 is labelled 3V3A but read 4.08 V on the bench: do not rely on it.
 
-Planned display pins (untested): LT7683 RESET D5, CS D7, SCLK D8, MISO D9, MOSI D10; SSD2828 CS D6, RST D13, SDI D1, SCLK D20;
-GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free.
-**Unresolved:** the board header plans D20 for an expression pedal, which clashes with SSD2828 SCLK on D20.
+Display pins (verified on the bench 2026-12-21): LT7683 RESET D5, CS D7, SCLK D8, MISO D9, MOSI D10; SSD2828 CS D6, RST D13, SDI D1, SCLK D20;
+GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire table in "Display bring-up results".
+**Unresolved:** D20 is now the SSD2828 clock, so the expression pedal planned on D20 needs another pin.
 
 ## Test log
 
@@ -65,7 +68,8 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free.
   reverb 17.0 / 23.6; all five on 52 / 57. About 40% headroom under the 80% target. Costs add up as expected. This is audio load only; re-measure when the screen is running.
 - Noise: a quiet high-pitched whine while powered from the laptop USB almost disappeared on a power bank, so it was a ground loop through the laptop, not the pedal.
   Run the pedal from a phone charger or power bank, not a laptop. A floating (unplugged) input socket is noisier than with a guitar plugged in, which is normal.
-- Not yet tested: plain press of the jog wheel, press-and-turn carrying an effect, lineup 1 firmware, display programs.
+- Not yet tested: plain press of the jog wheel, press-and-turn carrying an effect, lineup 1 firmware.
+- Display bring-up stages 0 to 4 all pass (2026-12-21). Details below.
 
 ## Input buffer as built (breadboard)
 
@@ -77,6 +81,40 @@ MCP6022-I/P, dot = pin 1 (lower-left with the writing upright; pins 1 to 4 along
 - Output: pin 1, through a 10 uF ceramic, to Seed pin 16 (audio in left). Pin 17 (audio in right) is empty.
 - Seed pin 18 (audio out left) to the amp lead tip, lead sleeve to ground. Seed pin 20 (analog ground) tied to the ground rail.
 - Powered from 3V3D, not 3V3A: pin 21 read 4.08 V on the bench.
+
+## Display bring-up results (2026-12-21)
+
+Wiring, screen header JP1 pin to Seed physical pin (count screen pins from the corner printed "1"/"2"; odd pins on the row nearest the board edge):
+
+| Screen pin | Signal | Seed pin |
+|---|---|---|
+| 1 | Ground | ground rail |
+| 3 | 5 V from a cut USB-A cable on a power bank (red core; braid to ground rail) | none |
+| 5, 6, 7, 8 | LT7683 CS, MISO, MOSI, SCLK | 8, 10, 11, 9 |
+| 11 | LT7683 reset | 6 |
+| 14 | Backlight | 15 |
+| 31, 32, 34, 35 | SSD2828 CS, reset, SDI, SCLK | 7, 14, 2, 27 |
+| 37, 38, 39, 40 | GT911 reset, SDA, SCL, INT | 3, 13, 12, 4 |
+
+- **Power:** the screen runs from its own 5 V supply (power bank, measured 5.13 V) with grounds joined. Order: flash with the power bank
+  unplugged, then plug the power bank in, then press RESET. If the Seed starts before the screen has power, stage 4 setup fails (fast LED blink).
+- **Flashing the display programs:** they run from internal flash, so use the chip's own bootloader: unplug USB, **hold BOOT while plugging USB in**,
+  release, then flash.daisy.audio, File Upload, "DFU in FS Mode". This overwrites the Daisy bootloader. **The Seed currently has no Daisy bootloader
+  and no pedal firmware**: restore the bootloader (flasher's bootloader option) before flashing pedalboard.bin again.
+- **Picture:** sharp, no flicker, no dead pixels, colours correct. Landscape was mirrored left to right with `LANDSCAPE_ROTATION 0`; **2 is correct** (now the default).
+- **Touch (GT911):** product ID 911, already landscape (X max 1280, Y max 400), 5 touches. Corners read (5, 15), (1246, 16), (14, 392), (1250, 386).
+  Two fingers report n = 2. With the picture fixed, taps land directly under the finger. `TOUCH_SWAP_XY` stays 0.
+- **Module dimensions (datasheet p. 9, touch + pin header version):** board 221.8 x 71.8 x 1.6 mm, parts up to 4.5 mm above the board.
+  Mounting hole centres 215.8 x 65.8 mm (3.0 mm in from each edge), holes measured about Ø3.0 with callipers, so use **M2.5** fixings.
+  Touch glass 210.0 x 70.0 mm, active area 190.08 x 59.40 mm. Still to measure: how far the header pins stand above the board.
+
+## Memory budget (test build with the whole effect menu, 2026-12-21)
+
+- Internal RAM for code: about 340 KB of 480 KB (69%). SDRAM: about 48 MB of 64 MB (72%). QSPI flash: unused, about 7.9 MB free.
+- UI estimate: a hand-written UI using the LT7683 drawing commands needs roughly 30 to 80 KB of code and almost no SDRAM (the controller holds the frame).
+  LVGL would probably need 150 to 250 KB and would not fit. Full-frame pushes over SPI take about 0.2 s, so draw only what changes.
+  If code space runs out, the program can run from QSPI flash (slower).
+- CPU not yet measured for the pitch effects or CloudSeed, or with the screen running.
 
 ## How to flash and monitor
 
@@ -90,10 +128,7 @@ MCP6022-I/P, dot = pin 1 (lower-left with the writing upright; pins 1 to 4 along
 The prototype screen is the same module that goes in the finished pedal. The PCB therefore needs a female header socket that matches the
 module's pin header (4-wire SPI, pin header version).
 
-Measure from the module when it arrives:
-- header layout: one row of 40, or two rows of 20, and the row spacing if two rows
-- which edge of the module the header is on, and how far the pins stick out
-- position of the module's mounting holes
+Header is two rows of 20 (JP1). Mounting holes: see "Display bring-up results". Still to measure: how far the header pins stick out.
 
 The socket position decides where the PCB sits behind the screen, which affects the enclosure (bezel, support post), so check the measurements against the CAD before locking the PCB.
 
@@ -113,8 +148,10 @@ Design points:
 ## Open items
 
 - Flip the jog wheel direction in code (one line) if wanted.
-- Run DisplayBringUp stages 0 to 4 in order when the screen arrives.
-- Resolve the D20 clash. Obtain the LT7683 datasheet if needed.
+- Restore the Daisy bootloader and pedal firmware on the Seed.
+- Measure CPU with the screen running, and for the pitch effects and CloudSeed.
+- Start the touchscreen UI.
+- Move the expression pedal off D20. Measure the display header pin height for the PCB socket.
 - Measure the Cenpek switches for the enclosure.
 - Feature ideas live in FEATURE_IDEAS.md.
 
