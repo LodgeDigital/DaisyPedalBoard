@@ -14,7 +14,7 @@ class PedalView {
     // ---- Drawing ----
 
     /** Draw everything from scratch (after the screen has been initialised). */
-    void DrawAll(SlotBoard &board, int selected, float cpuAvg);
+    void DrawAll(SlotBoard &board, int selected, float cpuAvg); // selected = -1: no outline
 
     /** Redraw whatever changed since the last call: cards, knob positions, the slider. */
     void Update(SlotBoard &board, int selected);
@@ -26,6 +26,9 @@ class PedalView {
 
     /** Slot position under a point, or -1 if the point is not on a card. */
     static int SlotAt(int x, int y);
+
+    /** True if a tap at this height switches a pedal on or off (name band and footplate only). */
+    static bool IsSwitchArea(int y);
 
     /** Knob index (0..3) under a point on the card in `slot`, or -1. Only knobs the effect has count. */
     int KnobAt(SlotBoard &board, int slot, int x, int y) const;

@@ -82,10 +82,12 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   over I2C every 25 ms from the main loop: audible as a steady buzz on the breadboard (bench, 2026-12-21). Now read only after the panel's
   INT pulse (D3 = PC9, EXTI9_5 interrupt, either edge), plus every 25 ms while a finger is down. Bench 2026-12-21: buzz gone, tap and
   drag both work, idle CPU still 3%. Only the original faint whine remains (breadboard, see Test log).
-- Board view with knobs (2026-12-21, untested): cards drawn with the controller's rectangle and circle engine (circle = reg 0x76 0xC0,
+- Board view with knobs (2026-12-21): cards drawn with the controller's rectangle and circle engine (circle = reg 0x76 0xC0,
   centre 0x7B-0x7E, radii 0x77-0x7A; untested on the LT7683). Each card: LED, first 4 parameters as knobs, name band, grooved footplate.
   Tap a knob: slider bar over the title (drag, - / +, jog wheel 1% per click; DONE, jog press or 5 s idle closes). Knob values go to the
   effect through a queue applied in the audio callback. Shaded bitmap pedals (QSPI + BTE) still to come.
+  Bench 2026-12-21: works well (circle engine OK on the LT7683). Anthony's changes: tap-to-switch only from the name band down;
+  the white jog outline shows only while the jog wheel is in use (2 s after a turn), not all the time.
 
 ## Input buffer as built (breadboard)
 

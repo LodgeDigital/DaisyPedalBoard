@@ -235,7 +235,7 @@ int main(void) {
     // Touch:
     //  - tap a knob: the slider bar opens across the top for that knob (drag the track, tap - / +,
     //    or turn the jog wheel; DONE, a jog press or 5 s without a change closes it);
-    //  - tap anywhere else on a card: switch that pedal on or off, like its footswitch;
+    //  - tap a card from the name band down: switch that pedal on or off, like its footswitch;
     //  - touch one card and lift off over another: move that pedal there (the others slide along).
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
     enum class TouchTarget { None, Card, Knob, Track, SliderButton };
@@ -258,7 +258,7 @@ int main(void) {
             screenTried = true;
             if (screen::Init()) {
                 hardware.seed.PrintLine("screen ready");
-                view.DrawAll(board, jog.Selected(), cpuLoad.GetAvgCpuLoad());
+                view.DrawAll(board, (jog.IsAwake() ? jog.Selected() : -1), cpuLoad.GetAvgCpuLoad());
                 hardware.seed.PrintLine(screen::TouchStart() ? "touch ready" : "touch not answering");
             } else {
                 hardware.seed.PrintLine("screen not answering (powered?), retrying");
@@ -325,7 +325,7 @@ int main(void) {
                         if (touchTarget == TouchTarget::Knob) {
                             view.OpenSlider(board, touchStartSlot, touchStartKnob);
                             lastSliderUse = now;
-                        } else {
+                        } else if (PedalView::IsSwitchArea(touchLastY)) {
                             pendingTouchToggles.fetch_or((uint8_t)(1 << touchStartSlot));
                         }
                     } else if (endSlot >= 0) {
@@ -359,7 +359,7 @@ int main(void) {
         }
 
         if (screen::Ready()) {
-            view.Update(board, jog.Selected());
+            view.Update(board, (jog.IsAwake() ? jog.Selected() : -1));
         }
         if (now - lastCpu >= 500) {
             lastCpu = now;

@@ -217,7 +217,7 @@ void PedalView::DrawCard(int position, BaseEffectModule *effect, bool enabled, b
     const uint16_t body = enabled ? look.color : Dim(look.color);
     const uint16_t ink = enabled ? (look.darkText ? screen::kBlack : screen::kWhite) : screen::kGrey;
 
-    // Jog wheel selection outline sits in the gap around the card.
+    // Jog wheel selection outline, in the gap around the card, only while the wheel is in use.
     screen::Frame(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, 4, selected ? screen::kWhite : screen::kBlack);
     screen::Fill(x0, kTop, x1, kBottom, body);
 
@@ -410,6 +410,8 @@ int PedalView::SlotAt(int x, int y) {
     }
     return -1;
 }
+
+bool PedalView::IsSwitchArea(int y) { return y >= kBandTop - 4 && y <= kBottom + 6; }
 
 int PedalView::KnobAt(SlotBoard &board, int slot, int x, int y) const {
     if (slot < 0 || y < kKnobY - kKnobR - 14 || y > kLabelY + 16) {
