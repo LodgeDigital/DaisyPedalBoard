@@ -173,6 +173,14 @@ Stops on the last song ("End of set") rather than looping.
 **Other decisions.** No touchscreen lock while playing (he has to crouch to reach it). Delay and reverb tails ring out when switched off:
 SlotBoard must keep processing a switched-off delay or reverb with its input muted until the tail dies (today it cuts the tail).
 
+**Startup splash (decided 2026-12-21).** The finished image is `assets/splash.png` (1280 x 400), shown as soon as the screen
+powers up and kept up while the pedal pictures load. Left: "MULTI BORKER 5000" in white Bungee, with "For Eli, from a very proud Dad"
+underneath in Inter. Right, 80 px in from the edge to match the text margin: a logo of five shaded compact pedals arranged as
+petals, knobs pointing inward, no writing, in turquoise #178E94, green #49BB5B, pink #E159AE, red #EB2429 and orange #EF651D
+(sampled from Anthony's photo of the compact-pedal colour range). Stored on the pedal as one picture (about 1 MB at 16-bit)
+in the spare QSPI flash. `assets/splash_source.html` regenerates it (open in Chrome at 1280 x 400 and screenshot).
+Both fonts are SIL Open Font Licence, so using them in the image needs no notice.
+
 **Drawing plan.** The LT7683 has 16 MB of picture memory; one screen is 1 MB. Each pedal body is a pre-drawn picture (about 160 KB, 16-bit)
 kept in the Seed's spare QSPI flash, copied into the controller's spare memory at power-up (about 1 s), then placed on screen by the
 controller's own block copy in milliseconds. Knobs are small pre-drawn pictures at about 32 angles. Off pedals: a darker copy or the
