@@ -24,6 +24,9 @@ CPP_STANDARD = -std=gnu++20
 # make PEDALBOARD=1 LINEUP=1, 2 or 3 picks the starting effects (see Pedalboard/pedalboard_main.cpp)
 LINEUP ?= 0
 C_DEFS += -DPEDALBOARD_LINEUP=$(LINEUP)
+# make PEDALBOARD=1 SHOWCPU=0 leaves the CPU readout off the screen (it is still printed over USB serial)
+SHOWCPU ?= 1
+C_DEFS += -DPEDALBOARD_SHOW_CPU=$(SHOWCPU)
 
 # Library Locations
 DAISYSP_DIR ?= dependencies/DaisySP

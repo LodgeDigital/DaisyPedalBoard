@@ -25,6 +25,11 @@
 using namespace daisy;
 using namespace bkshepherd;
 
+// Build with PEDALBOARD_SHOW_CPU=0 (make ... SHOWCPU=0) to leave the CPU readout off the screen.
+#ifndef PEDALBOARD_SHOW_CPU
+#define PEDALBOARD_SHOW_CPU 1
+#endif
+
 #ifndef PEDALBOARD_LINEUP
 #define PEDALBOARD_LINEUP 0
 #endif
@@ -175,6 +180,7 @@ int main(void) {
     PedalView view;
     uint32_t lastScreenTry = 0;
     uint32_t lastCpu = System::GetNow();
+    [[maybe_unused]] uint32_t lastCpuDrawn = 0;
     bool screenTried = false;
     while (1) {
         const uint32_t now = System::GetNow();
@@ -197,9 +203,12 @@ int main(void) {
             const int avg = (int)(avgLoad * 1000.0f);
             const int max = (int)(cpuLoad.GetMaxCpuLoad() * 1000.0f);
             hardware.seed.PrintLine("cpu avg %d.%d%% max %d.%d%%", avg / 10, avg % 10, max / 10, max % 10);
-            if (screen::Ready()) {
+#if PEDALBOARD_SHOW_CPU
+            if (screen::Ready() && now - lastCpuDrawn >= 2000) { // redraws at most every 2 s, and only on a change
+                lastCpuDrawn = now;
                 view.DrawCpu(avgLoad);
             }
+#endif
         }
         hardware.DelayMs(10);
     }

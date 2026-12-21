@@ -87,17 +87,24 @@ void PedalView::DrawSlot(int position, BaseEffectModule *effect, bool enabled, b
 }
 
 void PedalView::DrawCpu(float cpuAvg) {
-    char text[24];
-    const int tenths = (int)(cpuAvg * 1000.0f);
-    snprintf(text, sizeof(text), "CPU %d.%d%%", tenths / 10, tenths % 10);
+    // Whole percent only, and only when it changes: every redraw is a burst of SPI traffic,
+    // which the breadboard wiring couples into the audio as a faint tick.
+    const int percent = (int)(cpuAvg * 100.0f + 0.5f);
+    if (percent == m_cpuShown) {
+        return;
+    }
+    m_cpuShown = percent;
+    char text[16];
+    snprintf(text, sizeof(text), "CPU %d%%", percent);
     const int x1 = screen::kWidth - kMargin;
-    screen::Fill(x1 - 12 * 12, 18, x1, 18 + 20 - 1, screen::kBlack);
+    screen::Fill(x1 - 8 * 12, 18, x1, 18 + 20 - 1, screen::kBlack);
     screen::Text(x1 - screen::TextWidth(text, 1), 18, text, 1, screen::kGrey);
 }
 
 void PedalView::DrawAll(SlotBoard &board, int selected, float cpuAvg) {
     screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
     screen::Text(kMargin, 8, "MULTI BORKER 5000", 2, screen::kWhite);
+    m_cpuShown = -1;
     DrawCpu(cpuAvg);
     for (Drawn &d : m_drawn) {
         d.valid = false;

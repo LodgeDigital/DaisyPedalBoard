@@ -26,6 +26,7 @@ class PedalView {
     };
     void DrawSlot(int position, BaseEffectModule *effect, bool enabled, bool selected);
     Drawn m_drawn[SlotBoard::kSlotCount];
+    int m_cpuShown = -1;
 };
 
 } // namespace bkshepherd
