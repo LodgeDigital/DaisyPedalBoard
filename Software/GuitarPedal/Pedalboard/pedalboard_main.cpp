@@ -19,6 +19,7 @@
 #include "util/CpuLoadMeter.h"
 #include "jog_navigator.h"
 #include <atomic>
+#include "effect_menu.h"
 #include "pedal_view.h"
 #include "screen.h"
 #include "slot_board.h"
@@ -141,47 +142,46 @@ int main(void) {
     //   1: Overdrive, Boost, Chorus, Delay, Reverb               (boost after the drive, for solos)
     //   3: Phaser, Flanger, Chorus, Metal, Reverb                (modulation comparison)
     //   2: Overdrive, Metal, Chorus, Delay, Reverb               (Metal Zone style test: the overdrive tightens, then metal)
+    // Every effect in the menu is created and initialised once; the lineup picks five of them.
+    effect_menu::Init(sampleRate);
 #if PEDALBOARD_LINEUP == 5
-    startingEffects[0] = new OverdriveModule();
-    startingEffects[1] = new BoostModule();
-    startingEffects[2] = new ChorusModule();
-    startingEffects[3] = new ReverbModule();
-    startingEffects[4] = new DelayModule();
+    startingEffects[0] = effect_menu::Find("Overdrive");
+    startingEffects[1] = effect_menu::Find("Boost");
+    startingEffects[2] = effect_menu::Find("Chorus");
+    startingEffects[3] = effect_menu::Find("Reverb");
+    startingEffects[4] = effect_menu::Find("Delay");
 #elif PEDALBOARD_LINEUP == 4
-    startingEffects[0] = new CompressorModule();
-    startingEffects[1] = new OverdriveModule();
-    startingEffects[2] = new BoostModule();
-    startingEffects[3] = new DelayModule();
-    startingEffects[4] = new ReverbModule();
+    startingEffects[0] = effect_menu::Find("Comp");
+    startingEffects[1] = effect_menu::Find("Overdrive");
+    startingEffects[2] = effect_menu::Find("Boost");
+    startingEffects[3] = effect_menu::Find("Delay");
+    startingEffects[4] = effect_menu::Find("Reverb");
 #elif PEDALBOARD_LINEUP == 3
-    startingEffects[0] = new PhaserModule();
-    startingEffects[1] = new FlangerModule();
-    startingEffects[2] = new ChorusModule();
-    startingEffects[3] = new MetalModule();
-    startingEffects[4] = new ReverbModule();
+    startingEffects[0] = effect_menu::Find("Phaser");
+    startingEffects[1] = effect_menu::Find("Flanger");
+    startingEffects[2] = effect_menu::Find("Chorus");
+    startingEffects[3] = effect_menu::Find("Metal");
+    startingEffects[4] = effect_menu::Find("Reverb");
 #elif PEDALBOARD_LINEUP == 2
-    startingEffects[0] = new OverdriveModule();
-    startingEffects[1] = new MetalModule();
-    startingEffects[2] = new ChorusModule();
-    startingEffects[3] = new DelayModule();
-    startingEffects[4] = new ReverbModule();
+    startingEffects[0] = effect_menu::Find("Overdrive");
+    startingEffects[1] = effect_menu::Find("Metal");
+    startingEffects[2] = effect_menu::Find("Chorus");
+    startingEffects[3] = effect_menu::Find("Delay");
+    startingEffects[4] = effect_menu::Find("Reverb");
 #elif PEDALBOARD_LINEUP == 1
-    startingEffects[0] = new OverdriveModule();
-    startingEffects[1] = new BoostModule();
-    startingEffects[2] = new ChorusModule();
-    startingEffects[3] = new DelayModule();
-    startingEffects[4] = new ReverbModule();
+    startingEffects[0] = effect_menu::Find("Overdrive");
+    startingEffects[1] = effect_menu::Find("Boost");
+    startingEffects[2] = effect_menu::Find("Chorus");
+    startingEffects[3] = effect_menu::Find("Delay");
+    startingEffects[4] = effect_menu::Find("Reverb");
 #else
-    startingEffects[0] = new CompressorModule();
-    startingEffects[1] = new OverdriveModule();
-    startingEffects[2] = new ChorusModule();
-    startingEffects[3] = new DelayModule();
-    startingEffects[4] = new ReverbModule();
+    startingEffects[0] = effect_menu::Find("Comp");
+    startingEffects[1] = effect_menu::Find("Overdrive");
+    startingEffects[2] = effect_menu::Find("Chorus");
+    startingEffects[3] = effect_menu::Find("Delay");
+    startingEffects[4] = effect_menu::Find("Reverb");
 #endif
 
-    for (int i = 0; i < SlotBoard::kSlotCount; i++) {
-        startingEffects[i]->Init(sampleRate);
-    }
 
 #if PEDALBOARD_LINEUP == 5
     // Lenny style (SRV: clean Strat, a touch of push, slow swirl like a Vibratone, big spring-ish reverb).
@@ -208,8 +208,12 @@ int main(void) {
     startingEffects[4]->SetParameterAsMagnitude(ReverbModule::MIX, 0.3f);
 #endif
 
-    // Heavy effects (a big reverb such as CloudSeed, neural amp models) will be registered here with
-    // board.SetStandalone(effect) once they are added to the pedal. None of the five starting effects needs it.
+    // Heavy effects (CloudSeed) run on their own: while one is on, the others are faded out and skipped.
+    for (int i = 0; i < effect_menu::Count(); i++) {
+        if (effect_menu::IsStandalone(effect_menu::Get(i))) {
+            board.SetStandalone(effect_menu::Get(i));
+        }
+    }
 
     // Everything starts switched off, so powering up gives a clean sound.
     board.Init(sampleRate, hardware.SupportsStereo(), startingEffects, 0);
@@ -236,7 +240,9 @@ int main(void) {
     //  - tap a knob: the slider bar opens across the top for that knob (drag the track, tap - / +,
     //    or turn the jog wheel; DONE, a jog press or 5 s without a change closes it);
     //  - tap a card from the name band down: switch that pedal on or off, like its footswitch;
-    //  - touch one card and lift off over another: move that pedal there (the others slide along).
+    //  - touch one card and lift off over another: move that pedal there (the others slide along);
+    //  - swipe a card up or down: click through the effect list like a fruit-machine reel (one step per
+    //    50 pixels, skipping effects already in another slot); the new effect goes in when you let go.
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
     enum class TouchTarget { None, Card, Knob, Track, SliderButton };
     uint32_t lastTouchPoll = 0;
@@ -244,6 +250,33 @@ int main(void) {
     TouchTarget touchTarget = TouchTarget::None;
     int touchStartSlot = -1, touchStartKnob = -1;
     int touchLastX = 0, touchLastY = 0;
+    int touchStartX = 0, touchStartY = 0;
+    enum class Gesture { Undecided, Reel, Drag };
+    Gesture gesture = Gesture::Undecided;
+    int reelBase = -1;      // menu index of the slot's effect when the swipe began (-1 = Empty)
+    int reelCandidate = -1; // menu index on offer now (-1 = Empty)
+    int reelShownSteps = 0;
+
+    // Step through the menu (with Empty at the end of the loop), skipping effects in other slots.
+    auto reelStep = [&](int index, int direction, int slot) {
+        const int count = effect_menu::Count();
+        for (int tries = 0; tries <= count; tries++) {
+            index += direction;
+            if (index >= count) {
+                index = -1;
+            } else if (index < -1) {
+                index = count - 1;
+            }
+            if (index == -1) {
+                return index;
+            }
+            const int at = board.FindEffect(effect_menu::Get(index));
+            if (at < 0 || at == slot) {
+                return index;
+            }
+        }
+        return index;
+    };
     bool fingerDown = false;
     uint32_t lastSliderUse = 0;
     constexpr uint32_t kSliderIdleCloseMs = 5000;
@@ -276,6 +309,10 @@ int main(void) {
                 if (!fingerDown) {
                     // Finger down: decide what it is aimed at.
                     fingerDown = true;
+                    touchStartX = x;
+                    touchStartY = y;
+                    gesture = Gesture::Undecided;
+                    reelShownSteps = 0;
                     touchStartSlot = PedalView::SlotAt(x, y);
                     touchStartKnob = view.KnobAt(board, touchStartSlot, x, y);
                     const PedalView::SliderHit hit = view.SliderHitAt(x, y);
@@ -289,6 +326,31 @@ int main(void) {
                         touchTarget = TouchTarget::Card;
                     } else {
                         touchTarget = TouchTarget::None;
+                    }
+                }
+                // On a card: decide between a reel swipe (mostly vertical) and a drag (mostly sideways).
+                if ((touchTarget == TouchTarget::Card || touchTarget == TouchTarget::Knob) && gesture == Gesture::Undecided) {
+                    const int dx = x - touchStartX, dy = y - touchStartY;
+                    const int adx = dx < 0 ? -dx : dx, ady = dy < 0 ? -dy : dy;
+                    if (ady > 30 && ady > adx) {
+                        gesture = Gesture::Reel;
+                        reelBase = effect_menu::IndexOf(board.GetEffectAt(touchStartSlot));
+                        reelCandidate = reelBase;
+                    } else if (adx > 30) {
+                        gesture = Gesture::Drag;
+                    }
+                }
+                if (gesture == Gesture::Reel) {
+                    const int steps = -(y - touchStartY) / 50; // swipe up = next
+                    if (steps != reelShownSteps) {
+                        int index = reelBase;
+                        const int direction = steps > 0 ? 1 : -1;
+                        for (int i = 0; i < (steps > 0 ? steps : -steps); i++) {
+                            index = reelStep(index, direction, touchStartSlot);
+                        }
+                        reelCandidate = index;
+                        reelShownSteps = steps;
+                        view.ShowReel(touchStartSlot, effect_menu::Get(index), index < 0 ? "" : effect_menu::Group(index));
                     }
                 }
                 if (touchTarget == TouchTarget::Track && view.SliderOpen()) {
@@ -329,7 +391,13 @@ int main(void) {
                     break;
                 case TouchTarget::Knob:
                 case TouchTarget::Card:
-                    if (endSlot == touchStartSlot) {
+                    if (gesture == Gesture::Reel) {
+                        // The reel stopped: put the effect on offer into the slot (it starts switched off).
+                        if (reelCandidate != reelBase) {
+                            board.RequestAssign(touchStartSlot, effect_menu::Get(reelCandidate));
+                        }
+                        view.EndReel(touchStartSlot);
+                    } else if (endSlot == touchStartSlot && gesture == Gesture::Undecided) {
                         if (touchTarget == TouchTarget::Knob) {
                             view.OpenSlider(board, touchStartSlot, touchStartKnob);
                             lastSliderUse = now;

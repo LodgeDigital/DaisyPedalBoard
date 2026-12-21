@@ -22,7 +22,18 @@ const Look kLooks[] = {
     {"Chorus", Rgb(23, 142, 148), false},    {"Delay", Rgb(225, 225, 225), true},
     {"Reverb", Rgb(73, 187, 91), true},      {"Boost", Rgb(235, 36, 41), false},
     {"Metal", Rgb(110, 110, 110), false},    {"Phaser", Rgb(239, 101, 29), true},
-    {"Flanger", Rgb(150, 90, 200), false},
+    {"Flanger", Rgb(150, 90, 200), false},   {"Distortion", Rgb(255, 140, 0), true},
+    {"Crusher", Rgb(200, 60, 160), false},   {"Noise Gate", Rgb(70, 70, 90), false},
+    {"GraphicEQ", Rgb(210, 210, 210), true}, {"ParaEQ", Rgb(180, 180, 200), true},
+    {"IR", Rgb(120, 80, 40), false},         {"Tremolo", Rgb(60, 90, 200), false},
+    {"Harm Trem", Rgb(90, 120, 220), false}, {"AutoPan", Rgb(225, 89, 174), false},
+    {"Chopper", Rgb(200, 200, 60), true},    {"Multi Delay", Rgb(200, 200, 255), true},
+    {"Tape Delay", Rgb(150, 110, 70), false}, {"Dual Echo", Rgb(100, 200, 220), true},
+    {"GranDelay", Rgb(130, 100, 200), false}, {"SpctDelay", Rgb(0, 160, 200), false},
+    {"CloudSeed", Rgb(180, 220, 255), true}, {"Pitch", Rgb(60, 60, 180), false},
+    {"PolyOctave", Rgb(120, 0, 160), false}, {"SciFi", Rgb(0, 200, 150), true},
+    {"Looper", Rgb(255, 90, 90), true},      {"Tuner", Rgb(80, 80, 80), false},
+    {"Metronome", Rgb(200, 160, 90), true},
 };
 const Look kDefaultLook = {"", Rgb(160, 160, 160), true};
 
@@ -405,6 +416,35 @@ void PedalView::Update(SlotBoard &board, int selected) {
             }
         }
         d.ringKnob = ringKnob;
+    }
+}
+
+void PedalView::ShowReel(int slot, BaseEffectModule *candidate, const char *group) {
+    if (slot < 0 || slot >= SlotBoard::kSlotCount) {
+        return;
+    }
+    const int x0 = SlotX(slot), x1 = x0 + kSlotW - 1, cx = (x0 + x1) / 2;
+    char name[24] = "EMPTY";
+    if (candidate != nullptr) {
+        Upper(name, sizeof(name), candidate->GetName());
+    }
+    char groupText[24];
+    Upper(groupText, sizeof(groupText), group);
+    const Look &look = LookFor(candidate);
+    screen::BeginOffscreen();
+    screen::Fill(x0, kBandTop - 22, x1, kBandBottom + 4, screen::kWhite);
+    screen::Fill(x0 + 3, kBandTop - 19, x1 - 3, kBandBottom + 1, screen::kBlack);
+    screen::Fill(x0 + 3, kBandTop - 19, x0 + 12, kBandBottom + 1, look.color); // colour tab of the pedal on offer
+    screen::Fill(x1 - 12, kBandTop - 19, x1 - 3, kBandBottom + 1, look.color);
+    screen::TextCentered(cx, kBandTop - 16, groupText, 1, screen::kGrey, true);
+    const bool big = screen::TextWidth(name, 2) <= kSlotW - 36;
+    screen::TextCentered(cx, big ? kBandTop + 6 : kBandTop + 14, name, big ? 2 : 1, look.color);
+    screen::EndOffscreen(x0, kBandTop - 22, x1, kBandBottom + 4);
+}
+
+void PedalView::EndReel(int slot) {
+    if (slot >= 0 && slot < SlotBoard::kSlotCount) {
+        m_drawn[slot].valid = false;
     }
 }
 

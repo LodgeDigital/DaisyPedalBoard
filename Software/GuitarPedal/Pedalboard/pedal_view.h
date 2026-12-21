@@ -22,6 +22,13 @@ class PedalView {
     /** Redraw the CPU readout (0..1 = 0..100%) if the whole percent changed. Hidden while the slider is open. */
     void DrawCpu(float cpuAvg);
 
+    /** Reel preview while a pedal is being swiped up or down: show `candidate` (nullptr = Empty)
+        in the card's name band, with `group` above it. Cheap: redraws only the band. */
+    void ShowReel(int slot, BaseEffectModule *candidate, const char *group);
+
+    /** End the preview; the card is redrawn properly by the next Update(). */
+    void EndReel(int slot);
+
     // ---- Hit testing (screen pixels) ----
 
     /** Slot position under a point, or -1 if the point is not on a card. */

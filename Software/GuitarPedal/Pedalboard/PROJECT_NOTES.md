@@ -92,6 +92,11 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   report with 0 fingers (or 300 ms with no report) counts as a lift. Card redraws now go to an off-screen page and are copied to the
   screen with the BTE (canvas 0x50-0x53, BTE 0x90-0xB4, memory copy with ROP 0xC2), so a pedal changes at once. Both confirmed on the bench;
   OFFSCREEN=0 builds the old direct drawing.
+- Choosing effects with reels (2026-12-21, untested): the whole effect menu is now in the firmware (effect_menu.cpp, in groups Drive,
+  Tone, Modulation, Time, Pitch, Tools). Swipe a pedal card up or down: one effect per 50 px, the name band shows the group and the
+  candidate in its colour. Effects already in another slot are skipped; Empty sits between the end and the start. Let go: the effect is
+  assigned (RequestAssign) and starts off. Sideways drag still moves a pedal, taps still toggle and open knobs. CloudSeed runs standalone.
+  Memory with the whole menu: SRAM 75.6% (371,436 B), SDRAM 71.8%. Bin: pedalboard_reels.bin. Check CPU with pitch and CloudSeed.
 
 ## Input buffer as built (breadboard)
 
