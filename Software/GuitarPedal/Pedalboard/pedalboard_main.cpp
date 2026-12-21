@@ -18,6 +18,7 @@
 #include "../Hardware-Modules/guitar_pedal_board.h"
 #include "util/CpuLoadMeter.h"
 #include "jog_navigator.h"
+#include <atomic>
 #include "pedal_view.h"
 #include "screen.h"
 #include "slot_board.h"
@@ -48,13 +49,18 @@ CpuLoadMeter cpuLoad;
 // once (see Effect-Modules/effect_chain.cpp), which the board already enforces.
 static BaseEffectModule *startingEffects[SlotBoard::kSlotCount];
 
+// Taps on the screen are seen in the main loop, but SlotBoard::ToggleSlot() must run in the audio
+// callback, so the main loop sets bit N here and the callback toggles position N.
+static std::atomic<uint8_t> pendingTouchToggles{0};
+
 static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size) {
     cpuLoad.OnBlockStart();
     hardware.ProcessDigitalControls();
 
-    // Footswitch N toggles the effect that is currently in position N.
+    // Footswitch N toggles the effect that is currently in position N; so does a tap on its box.
+    const uint8_t touchToggles = pendingTouchToggles.exchange(0);
     for (int i = 0; i < GuitarPedalBoard::kFootswitchCount; i++) {
-        if (hardware.switches[i].RisingEdge()) {
+        if (hardware.switches[i].RisingEdge() || (touchToggles & (1 << i))) {
             board.ToggleSlot(i);
         }
     }
@@ -182,6 +188,12 @@ int main(void) {
     uint32_t lastCpu = System::GetNow();
     [[maybe_unused]] uint32_t lastCpuDrawn = 0;
     bool screenTried = false;
+    // Touch: a tap on a box toggles it; touching one box and lifting off over another moves the
+    // effect there (the others slide along, as with the jog wheel). Polled every 25 ms.
+    uint32_t lastTouchPoll = 0;
+    int touchStartSlot = -1;
+    int touchLastX = 0, touchLastY = 0;
+    bool fingerDown = false;
     while (1) {
         const uint32_t now = System::GetNow();
         if (!screen::Ready() && (!screenTried || now - lastScreenTry > 2000)) {
@@ -189,10 +201,32 @@ int main(void) {
             if (screen::Init()) {
                 hardware.seed.PrintLine("screen ready");
                 view.DrawAll(board, jog.Selected(), cpuLoad.GetAvgCpuLoad());
+                hardware.seed.PrintLine(screen::TouchStart() ? "touch ready" : "touch not answering");
             } else {
                 hardware.seed.PrintLine("screen not answering (powered?), retrying");
             }
             lastScreenTry = System::GetNow();
+        }
+        if (screen::Ready() && now - lastTouchPoll >= 25) {
+            lastTouchPoll = now;
+            int x = 0, y = 0;
+            const int fingers = screen::ReadTouch(x, y);
+            if (fingers > 0) {
+                if (!fingerDown) {
+                    fingerDown = true;
+                    touchStartSlot = PedalView::SlotAt(x, y);
+                }
+                touchLastX = x;
+                touchLastY = y;
+            } else if (fingers == 0 && fingerDown) {
+                fingerDown = false;
+                const int endSlot = PedalView::SlotAt(touchLastX, touchLastY);
+                if (touchStartSlot >= 0 && endSlot == touchStartSlot) {
+                    pendingTouchToggles.fetch_or((uint8_t)(1 << touchStartSlot));
+                } else if (touchStartSlot >= 0 && endSlot >= 0) {
+                    board.RequestMove(touchStartSlot, endSlot);
+                }
+            }
         }
         if (screen::Ready()) {
             view.Update(board, jog.Selected());
@@ -210,6 +244,6 @@ int main(void) {
             }
 #endif
         }
-        hardware.DelayMs(10);
+        hardware.DelayMs(5);
     }
 }

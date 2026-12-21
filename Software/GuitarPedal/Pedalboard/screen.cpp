@@ -357,6 +357,63 @@ static void SsdInit()
 }
 
 
+// ---------------------------------------------------------------- GT911 touch (I2C)
+static I2CHandle i2c;
+static const uint8_t GT_ADDR = 0x5D; // INT held low while RST rises selects 0x5D (0xBA/0xBB in 8-bit form)
+
+static bool GtRead(uint16_t reg, uint8_t* buf, uint16_t n)
+{
+    uint8_t r[2] = {(uint8_t)(reg >> 8), (uint8_t)(reg & 0xFF)};
+    if(i2c.TransmitBlocking(GT_ADDR, r, 2, 50) != I2CHandle::Result::OK)
+        return false;
+    return i2c.ReceiveBlocking(GT_ADDR, buf, n, 50) == I2CHandle::Result::OK;
+}
+
+static bool GtWrite1(uint16_t reg, uint8_t v)
+{
+    uint8_t b[3] = {(uint8_t)(reg >> 8), (uint8_t)(reg & 0xFF), v};
+    return i2c.TransmitBlocking(GT_ADDR, b, 3, 50) == I2CHandle::Result::OK;
+}
+
+static bool TouchInit()
+{
+    // reset with INT low to pick I2C address 0x5D (vendor sequence), then release INT
+    tpInt.Init(D3, GPIO::Mode::OUTPUT, GPIO::Pull::NOPULL, GPIO::Speed::VERY_HIGH);
+    tpInt.Write(false);
+    tpRst.Write(false);
+    System::Delay(50);
+    tpRst.Write(true);
+    System::Delay(200);
+    tpInt.Init(D3, GPIO::Mode::INPUT, GPIO::Pull::NOPULL);
+    System::Delay(200);
+
+    I2CHandle::Config c;
+    c.periph         = I2CHandle::Config::Peripheral::I2C_1;
+    c.pin_config.scl = D11;
+    c.pin_config.sda = D12;
+    c.speed          = I2CHandle::Config::Speed::I2C_400KHZ;
+    c.mode           = I2CHandle::Config::Mode::I2C_MASTER;
+    return i2c.Init(c) == I2CHandle::Result::OK;
+}
+
+// Returns number of touches (0..5); first touch coordinates in x,y (raw GT911 units).
+static int TouchRead(uint16_t& x, uint16_t& y)
+{
+    uint8_t buf[8] = {0};
+    if(!GtRead(0x814E, buf, 8))
+        return -1;
+    GtWrite1(0x814E, 0); // must clear the buffer-status flag after every read
+    if(!(buf[0] & 0x80))
+        return 0;
+    int n = buf[0] & 0x0F;
+    if(n == 0)
+        return 0;
+    uint16_t rx = buf[2] | (buf[3] << 8);
+    uint16_t ry = buf[4] | (buf[5] << 8);
+    x = rx; y = ry; // already landscape and matching the picture (bench, 2026-12-21)
+    return n;
+}
+
 // ---------------------------------------------------------------- public API
 static bool s_ready = false;
 static bool s_pinsDone = false;
@@ -451,6 +508,28 @@ void Text(int x, int y, const char* text, int scale, uint16_t color)
 void TextCentered(int cx, int y, const char* text, int scale, uint16_t color)
 {
     Text(cx - TextWidth(text, scale) / 2, y, text, scale, color);
+}
+
+static bool s_touchReady = false;
+
+bool TouchStart()
+{
+    if(!s_ready)
+        return false;
+    uint8_t id[4] = {0};
+    s_touchReady = TouchInit() && GtRead(0x8140, id, 4) && id[0] == '9' && id[1] == '1' && id[2] == '1';
+    return s_touchReady;
+}
+
+int ReadTouch(int& x, int& y)
+{
+    if(!s_touchReady)
+        return -1;
+    uint16_t tx = 0, ty = 0;
+    int n = TouchRead(tx, ty);
+    x = tx;
+    y = ty;
+    return n;
 }
 
 } // namespace screen

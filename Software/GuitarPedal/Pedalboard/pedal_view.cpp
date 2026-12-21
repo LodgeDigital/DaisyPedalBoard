@@ -86,6 +86,19 @@ void PedalView::DrawSlot(int position, BaseEffectModule *effect, bool enabled, b
     screen::TextCentered(cx, 270, enabled ? "ON" : "OFF", 2, ink);
 }
 
+int PedalView::SlotAt(int x, int y) {
+    if (y < kTop - 6 || y > kBottom + 6) {
+        return -1;
+    }
+    for (int i = 0; i < SlotBoard::kSlotCount; i++) {
+        // Count half of each gap as part of the box, so a finger near the edge still lands.
+        if (x >= SlotX(i) - kGap / 2 && x < SlotX(i) + kSlotW + kGap / 2) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 void PedalView::DrawCpu(float cpuAvg) {
     // Whole percent only, and only when it changes: every redraw is a burst of SPI traffic,
     // which the breadboard wiring couples into the audio as a faint tick.

@@ -21,4 +21,11 @@ int  TextWidth(const char* text, int scale);
 void Text(int x, int y, const char* text, int scale, uint16_t color); // y = top of the text
 void TextCentered(int cx, int y, const char* text, int scale, uint16_t color);
 
+/** Start the touch panel (GT911). Call after Init() succeeds. False if it does not answer. */
+bool TouchStart();
+
+/** Number of fingers down (0..5), or -1 if touch is not running or the read failed.
+    x, y: first finger, in the same landscape pixels as drawing. One short I2C exchange. */
+int ReadTouch(int& x, int& y);
+
 } // namespace screen

@@ -14,6 +14,9 @@ class PedalView {
     /** Redraw only the slots that changed since the last call. */
     void Update(SlotBoard &board, int selected);
 
+    /** Slot position under a screen point, or -1 if the point is not on a slot box. */
+    static int SlotAt(int x, int y);
+
     /** Redraw the CPU readout (0..1 = 0..100%). */
     void DrawCpu(float cpuAvg);
 
