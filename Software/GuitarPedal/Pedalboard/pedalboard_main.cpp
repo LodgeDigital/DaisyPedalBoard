@@ -53,6 +53,31 @@ static BaseEffectModule *startingEffects[SlotBoard::kSlotCount];
 // callback, so the main loop sets bit N here and the callback toggles position N.
 static std::atomic<uint8_t> pendingTouchToggles{0};
 
+// Knob changes from the screen, also applied in the audio callback so an effect never sees a
+// parameter change halfway through processing a block. Single producer (main loop), single consumer.
+struct ParamChange {
+    BaseEffectModule *effect;
+    int param;
+    float magnitude;
+};
+static constexpr uint32_t kParamQueueSize = 32;
+static ParamChange paramQueue[kParamQueueSize];
+static std::atomic<uint32_t> paramHead{0}, paramTail{0};
+
+static void QueueParamChange(BaseEffectModule *effect, int param, float magnitude) {
+    const uint32_t head = paramHead.load(std::memory_order_relaxed);
+    if (head - paramTail.load(std::memory_order_acquire) >= kParamQueueSize) {
+        return; // full: drop it, the next movement sends a newer value anyway
+    }
+    paramQueue[head % kParamQueueSize] = {effect, param, magnitude};
+    paramHead.store(head + 1, std::memory_order_release);
+}
+
+// While the knob slider is open the jog wheel adjusts the value instead of moving the selection.
+static std::atomic<bool> sliderOpen{false};
+static std::atomic<int> sliderJogSteps{0};
+static std::atomic<bool> sliderJogPressed{false};
+
 static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size) {
     cpuLoad.OnBlockStart();
     hardware.ProcessDigitalControls();
@@ -65,9 +90,28 @@ static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer
         }
     }
 
+    // Knob changes from the screen.
+    uint32_t tail = paramTail.load(std::memory_order_relaxed);
+    const uint32_t head = paramHead.load(std::memory_order_acquire);
+    while (tail != head) {
+        const ParamChange &change = paramQueue[tail % kParamQueueSize];
+        change.effect->SetParameterAsMagnitude(change.param, change.magnitude);
+        tail++;
+    }
+    paramTail.store(tail, std::memory_order_release);
+
     // Jog wheel: turn to select, press and turn to carry the selected effect along the row.
+    // With the knob slider open, turning adjusts the value and a press closes the slider.
     Encoder &wheel = hardware.encoders[GuitarPedalBoard::kJogWheelIndex];
-    jog.Update(wheel.Increment(), wheel.Pressed(), size, board);
+    if (sliderOpen.load(std::memory_order_relaxed)) {
+        sliderJogSteps.fetch_add(wheel.Increment());
+        if (wheel.RisingEdge()) {
+            sliderJogPressed.store(true);
+        }
+        jog.Update(0, false, size, board);
+    } else {
+        jog.Update(wheel.Increment(), wheel.Pressed(), size, board);
+    }
 
     // The guitar comes in on the left input and goes to both outputs.
     for (size_t i = 0; i < size; i++) {
@@ -188,13 +232,26 @@ int main(void) {
     uint32_t lastCpu = System::GetNow();
     [[maybe_unused]] uint32_t lastCpuDrawn = 0;
     bool screenTried = false;
-    // Touch: a tap on a box toggles it; touching one box and lifting off over another moves the
-    // effect there (the others slide along, as with the jog wheel). The panel is read only after it
-    // signals new data, plus every 25 ms while a finger is down so a lift-off is never missed.
+    // Touch:
+    //  - tap a knob: the slider bar opens across the top for that knob (drag the track, tap - / +,
+    //    or turn the jog wheel; DONE, a jog press or 5 s without a change closes it);
+    //  - tap anywhere else on a card: switch that pedal on or off, like its footswitch;
+    //  - touch one card and lift off over another: move that pedal there (the others slide along).
+    // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
+    enum class TouchTarget { None, Card, Knob, Track, SliderButton };
     uint32_t lastTouchPoll = 0;
-    int touchStartSlot = -1;
+    TouchTarget touchTarget = TouchTarget::None;
+    int touchStartSlot = -1, touchStartKnob = -1;
     int touchLastX = 0, touchLastY = 0;
     bool fingerDown = false;
+    uint32_t lastSliderUse = 0;
+    constexpr uint32_t kSliderIdleCloseMs = 5000;
+
+    auto sendSliderValue = [&](float value) {
+        QueueParamChange(view.SliderEffect(), view.SliderParam(), value);
+        lastSliderUse = System::GetNow();
+    };
+
     while (1) {
         const uint32_t now = System::GetNow();
         if (!screen::Ready() && (!screenTried || now - lastScreenTry > 2000)) {
@@ -208,6 +265,7 @@ int main(void) {
             }
             lastScreenTry = System::GetNow();
         }
+
         const bool touchEvent = screen::Ready() && screen::TouchEvent();
         if (touchEvent || (fingerDown && now - lastTouchPoll >= 25)) {
             lastTouchPoll = now;
@@ -215,21 +273,91 @@ int main(void) {
             const int fingers = screen::ReadTouch(x, y);
             if (fingers > 0) {
                 if (!fingerDown) {
+                    // Finger down: decide what it is aimed at.
                     fingerDown = true;
                     touchStartSlot = PedalView::SlotAt(x, y);
+                    touchStartKnob = view.KnobAt(board, touchStartSlot, x, y);
+                    const PedalView::SliderHit hit = view.SliderHitAt(x, y);
+                    if (hit == PedalView::SliderHit::Track) {
+                        touchTarget = TouchTarget::Track;
+                    } else if (hit != PedalView::SliderHit::None) {
+                        touchTarget = TouchTarget::SliderButton;
+                    } else if (touchStartKnob >= 0) {
+                        touchTarget = TouchTarget::Knob;
+                    } else if (touchStartSlot >= 0) {
+                        touchTarget = TouchTarget::Card;
+                    } else {
+                        touchTarget = TouchTarget::None;
+                    }
+                }
+                if (touchTarget == TouchTarget::Track && view.SliderOpen()) {
+                    const float value = view.TrackValueAt(x);
+                    if (value != view.SliderValue()) {
+                        sendSliderValue(view.SetSliderValue(value));
+                    }
+                    lastSliderUse = now;
                 }
                 touchLastX = x;
                 touchLastY = y;
             } else if (fingers == 0 && fingerDown) {
+                // Finger up: act on taps and drags.
                 fingerDown = false;
                 const int endSlot = PedalView::SlotAt(touchLastX, touchLastY);
-                if (touchStartSlot >= 0 && endSlot == touchStartSlot) {
-                    pendingTouchToggles.fetch_or((uint8_t)(1 << touchStartSlot));
-                } else if (touchStartSlot >= 0 && endSlot >= 0) {
-                    board.RequestMove(touchStartSlot, endSlot);
+                switch (touchTarget) {
+                case TouchTarget::SliderButton:
+                    switch (view.SliderHitAt(touchLastX, touchLastY)) {
+                    case PedalView::SliderHit::Minus:
+                        sendSliderValue(view.StepSlider(-1));
+                        break;
+                    case PedalView::SliderHit::Plus:
+                        sendSliderValue(view.StepSlider(+1));
+                        break;
+                    case PedalView::SliderHit::Done:
+                        view.CloseSlider();
+                        break;
+                    default:
+                        break;
+                    }
+                    break;
+                case TouchTarget::Knob:
+                case TouchTarget::Card:
+                    if (endSlot == touchStartSlot) {
+                        if (touchTarget == TouchTarget::Knob) {
+                            view.OpenSlider(board, touchStartSlot, touchStartKnob);
+                            lastSliderUse = now;
+                        } else {
+                            pendingTouchToggles.fetch_or((uint8_t)(1 << touchStartSlot));
+                        }
+                    } else if (endSlot >= 0) {
+                        board.RequestMove(touchStartSlot, endSlot);
+                    }
+                    break;
+                default:
+                    break;
                 }
+                touchTarget = TouchTarget::None;
             }
         }
+
+        // Jog wheel while the slider is open: 1% per click (one bin for a choice). Clockwise turns up;
+        // the wheel's counts run the other way (see Test log), hence the minus.
+        sliderOpen.store(view.SliderOpen());
+        const int jogSteps = sliderJogSteps.exchange(0);
+        if (view.SliderOpen()) {
+            if (jogSteps != 0) {
+                const int direction = jogSteps > 0 ? -1 : 1;
+                for (int i = 0; i < (jogSteps > 0 ? jogSteps : -jogSteps); i++) {
+                    view.StepSlider(direction, 0.01f);
+                }
+                sendSliderValue(view.SliderValue());
+            }
+            if (sliderJogPressed.exchange(false) || (!fingerDown && now - lastSliderUse > kSliderIdleCloseMs)) {
+                view.CloseSlider();
+            }
+        } else {
+            sliderJogPressed.store(false);
+        }
+
         if (screen::Ready()) {
             view.Update(board, jog.Selected());
         }

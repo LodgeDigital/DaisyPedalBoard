@@ -470,35 +470,64 @@ void Frame(int x0, int y0, int x1, int y1, int thickness, uint16_t color)
     Fill(x1 - thickness + 1, y0, x1, y1, color);
 }
 
-int TextWidth(const char* text, int scale)
+void FillCircle(int cx, int cy, int r, uint16_t color)
+{
+    if(!s_ready || r <= 0)
+        return;
+    uint16_t px, py;
+    ToPortrait((uint16_t)cx, (uint16_t)cy, px, py);
+    SetColor565(color);
+    RegWrite(0x7B, px); RegWrite(0x7C, px >> 8); // centre
+    RegWrite(0x7D, py); RegWrite(0x7E, py >> 8);
+    RegWrite(0x77, r);  RegWrite(0x78, r >> 8);  // radii (equal for a circle)
+    RegWrite(0x79, r);  RegWrite(0x7A, r >> 8);
+    RegWrite(0x76, 0xC0); // start, filled, circle/ellipse
+    WaitStatusClear(0x08, 200);
+}
+
+struct FontInfo
+{
+    int             w, h;
+    const uint16_t* glyphs; // 95 glyphs of h rows
+};
+
+static FontInfo GetFont(bool small)
+{
+    if(small)
+        return {FONT_SMALL_W, FONT_SMALL_H, &FONT_SMALL_GLYPHS[0][0]};
+    return {FONT_W, FONT_H, &FONT_GLYPHS[0][0]};
+}
+
+int TextWidth(const char* text, int scale, bool small)
 {
     int n = 0;
     while(text[n])
         n++;
-    return n * FONT_W * scale;
+    return n * GetFont(small).w * scale;
 }
 
 // Each glyph row is drawn as runs of lit pixels, one filled rectangle per run.
-void Text(int x, int y, const char* text, int scale, uint16_t color)
+void Text(int x, int y, const char* text, int scale, uint16_t color, bool small)
 {
-    for(; *text; text++, x += FONT_W * scale)
+    const FontInfo f = GetFont(small);
+    for(; *text; text++, x += f.w * scale)
     {
         int c = (unsigned char)*text;
-        if(c < 32 || c > 126 || c == 32)
+        if(c <= 32 || c > 126)
             continue;
-        const uint16_t* g = FONT_GLYPHS[c - 32];
-        for(int row = 0; row < FONT_H; row++)
+        const uint16_t* g = f.glyphs + (c - 32) * f.h;
+        for(int row = 0; row < f.h; row++)
         {
             int col = 0;
-            while(col < FONT_W)
+            while(col < f.w)
             {
-                if(!(g[row] & (1 << (FONT_W - 1 - col))))
+                if(!(g[row] & (1 << (f.w - 1 - col))))
                 {
                     col++;
                     continue;
                 }
                 int start = col;
-                while(col < FONT_W && (g[row] & (1 << (FONT_W - 1 - col))))
+                while(col < f.w && (g[row] & (1 << (f.w - 1 - col))))
                     col++;
                 Fill(x + start * scale, y + row * scale, x + col * scale - 1, y + (row + 1) * scale - 1, color);
             }
@@ -506,9 +535,9 @@ void Text(int x, int y, const char* text, int scale, uint16_t color)
     }
 }
 
-void TextCentered(int cx, int y, const char* text, int scale, uint16_t color)
+void TextCentered(int cx, int y, const char* text, int scale, uint16_t color, bool small)
 {
-    Text(cx - TextWidth(text, scale) / 2, y, text, scale, color);
+    Text(cx - TextWidth(text, scale, small) / 2, y, text, scale, color, small);
 }
 
 static bool s_touchReady = false;

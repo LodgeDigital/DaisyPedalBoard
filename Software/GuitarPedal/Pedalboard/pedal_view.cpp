@@ -1,5 +1,6 @@
 #include "pedal_view.h"
 #include "screen.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -42,66 +43,234 @@ uint16_t Dim(uint16_t c) { // about a third as bright
     return (uint16_t)(((r / 3) << 11) | ((g / 3) << 5) | (b / 3));
 }
 
-// Layout (landscape pixels)
+constexpr uint16_t kLedOn = Rgb(255, 40, 40);
+constexpr uint16_t kLedGlow = Rgb(255, 130, 130);
+constexpr uint16_t kLedOff = Rgb(80, 0, 0);
+constexpr uint16_t kKnobBlack = Rgb(20, 20, 20);
+constexpr uint16_t kKnobRim = Rgb(70, 70, 70);
+constexpr uint16_t kPlate = Rgb(150, 150, 150);
+constexpr uint16_t kPlateGroove = Rgb(95, 95, 95);
+constexpr uint16_t kPanel = Rgb(35, 35, 35);
+constexpr uint16_t kButton = Rgb(70, 70, 70);
+
+// Card layout (landscape pixels)
 constexpr int kMargin = 16;
 constexpr int kGap = 16;
 constexpr int kSlotW = (screen::kWidth - 2 * kMargin - 4 * kGap) / 5; // 236
 constexpr int kTop = 76;
 constexpr int kBottom = 372;
-constexpr int kStripH = 56;
+constexpr int kLedY = 96;
+constexpr int kKnobY = 138;
+constexpr int kKnobR = 22;
+constexpr int kKnobSpacing = 58;
+constexpr int kLabelY = 166;
+constexpr int kBandTop = 194;
+constexpr int kBandBottom = 246;
+constexpr int kPlateTop = 258;
+constexpr int kPlateBottom = 362;
+
+// Slider bar (over the title row)
+constexpr int kBarBottom = 62;
+constexpr int kMinusX0 = 360, kMinusX1 = 420;
+constexpr int kTrackX0 = 440, kTrackX1 = 980;
+constexpr int kPlusX0 = 1000, kPlusX1 = 1060;
+constexpr int kValueCx = 1116;
+constexpr int kDoneX0 = 1172, kDoneX1 = 1268;
 
 int SlotX(int position) { return kMargin + position * (kSlotW + kGap); }
 
-} // namespace
-
-void PedalView::DrawSlot(int position, BaseEffectModule *effect, bool enabled, bool selected) {
-    const int x0 = SlotX(position), x1 = x0 + kSlotW - 1, cx = (x0 + x1) / 2;
-    const Look &look = LookFor(effect);
-
-    // Selection outline sits in the gap around the box.
-    screen::Frame(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, 4, selected ? screen::kWhite : screen::kBlack);
-
-    const uint16_t body = enabled ? look.color : Dim(look.color);
-    const uint16_t ink = enabled ? (look.darkText ? screen::kBlack : screen::kWhite) : screen::kGrey;
-    screen::Fill(x0, kTop, x1, kBottom, body);
-
-    // Number strip along the top, always in the pedal's colour.
-    screen::Fill(x0, kTop, x1, kTop + kStripH - 1, look.color);
-    char num[2] = {(char)('1' + position), 0};
-    screen::TextCentered(cx, kTop + 8, num, 2, look.darkText ? screen::kBlack : screen::kWhite);
-
-    // Effect name, upper case, shrunk if it would not fit.
-    char name[24] = "EMPTY";
-    if (effect != nullptr) {
-        snprintf(name, sizeof(name), "%s", effect->GetName());
-        for (char *p = name; *p; p++) {
-            if (*p >= 'a' && *p <= 'z') {
-                *p -= 32;
-            }
-        }
+int KnobCount(BaseEffectModule *effect) {
+    if (effect == nullptr) {
+        return 0;
     }
-    const int scale = screen::TextWidth(name, 2) <= kSlotW - 12 ? 2 : 1;
-    screen::TextCentered(cx, scale == 2 ? 170 : 180, name, scale, ink);
-
-    screen::TextCentered(cx, 270, enabled ? "ON" : "OFF", 2, ink);
+    const int n = effect->GetParameterCount();
+    return n < PedalView::kKnobsPerCard ? n : PedalView::kKnobsPerCard;
 }
 
-int PedalView::SlotAt(int x, int y) {
-    if (y < kTop - 6 || y > kBottom + 6) {
-        return -1;
-    }
-    for (int i = 0; i < SlotBoard::kSlotCount; i++) {
-        // Count half of each gap as part of the box, so a finger near the edge still lands.
-        if (x >= SlotX(i) - kGap / 2 && x < SlotX(i) + kSlotW + kGap / 2) {
-            return i;
+int KnobX(int position, int knob, int count) {
+    const int cx = SlotX(position) + kSlotW / 2;
+    return cx + (int)((knob - (count - 1) * 0.5f) * kKnobSpacing);
+}
+
+void Upper(char *dst, size_t size, const char *src) {
+    snprintf(dst, size, "%s", src);
+    for (char *p = dst; *p; p++) {
+        if (*p >= 'a' && *p <= 'z') {
+            *p -= 32;
         }
     }
-    return -1;
+}
+
+// Short knob label, at most 8 characters, so it fits under a knob in the small font.
+void KnobLabel(char *dst, size_t size, const char *name) {
+    static const char *const kPrefixes[] = {"Delay ", "D "};
+    for (const char *prefix : kPrefixes) {
+        const size_t n = strlen(prefix);
+        if (strncmp(name, prefix, n) == 0 && name[n] != 0) {
+            name += n;
+            break;
+        }
+    }
+    if (strcmp(name, "LFO Freq") == 0) {
+        name = "Rate";
+    } else if (strcmp(name, "LFO Depth") == 0) {
+        name = "Depth";
+    } else if (strcmp(name, "Mid Freq") == 0) {
+        name = "Mid Fq";
+    }
+    snprintf(dst, size < 9 ? size : 9, "%s", name);
+}
+
+void ValueText(char *dst, size_t size, BaseEffectModule *effect, int param, float value) {
+    switch (effect->GetParameterType(param)) {
+    case ParameterValueType::Bool:
+        snprintf(dst, size, "%s", value >= 0.5f ? "ON" : "OFF");
+        break;
+    case ParameterValueType::Binned: {
+        const int count = effect->GetParameterBinCount(param);
+        int bin = (int)(value * count + 1);
+        if (bin > count) {
+            bin = count;
+        }
+        if (bin < 1) {
+            bin = 1;
+        }
+        const char **names = effect->GetParameterBinNames(param);
+        if (names != nullptr && names[bin - 1] != nullptr) {
+            snprintf(dst, size < 8 ? size : 8, "%s", names[bin - 1]);
+        } else {
+            snprintf(dst, size, "%d", bin);
+        }
+        break;
+    }
+    default: {
+        const int tenths = (int)(value * 100.0f + 0.5f); // 0.0 .. 10.0, like a pedal's dial
+        snprintf(dst, size, "%d.%d", tenths / 10, tenths % 10);
+        break;
+    }
+    }
+}
+
+float Clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
+
+} // namespace
+
+float ParameterMagnitude(BaseEffectModule *effect, int param) {
+    switch (effect->GetParameterType(param)) {
+    case ParameterValueType::Bool:
+        return effect->GetParameterAsBool(param) ? 1.0f : 0.0f;
+    case ParameterValueType::Binned: {
+        const int count = effect->GetParameterBinCount(param);
+        return count > 0 ? (effect->GetParameterAsBinnedValue(param) - 0.5f) / count : 0.0f;
+    }
+    case ParameterValueType::Float: {
+        const float v = effect->GetParameterAsFloat(param);
+        const float min = (float)effect->GetParameterMin(param);
+        const float max = (float)effect->GetParameterMax(param);
+        if (max <= min) {
+            return 0.0f;
+        }
+        switch (effect->GetParameterValueCurve(param)) {
+        case ParameterValueCurve::Log:
+        case ParameterValueCurve::InverseLog: {
+            const float lo = log10f(min > 0.01f ? min : 0.01f);
+            const float m = Clamp01((log10f(v > 0.0001f ? v : 0.0001f) - lo) / (log10f(max) - lo));
+            return effect->GetParameterValueCurve(param) == ParameterValueCurve::Log ? m : 1.0f - m;
+        }
+        default:
+            return Clamp01((v - min) / (max - min));
+        }
+    }
+    default:
+        return 0.0f;
+    }
+}
+
+// ---------------------------------------------------------------- drawing
+
+void PedalView::DrawTitle() {
+    screen::Fill(0, 0, screen::kWidth - 1, kBarBottom, screen::kBlack);
+    screen::Text(kMargin, 8, "MULTI BORKER 5000", 2, screen::kWhite);
+    m_cpuShown = -1;
+    DrawCpu(m_cpuLast);
+}
+
+void PedalView::DrawKnob(int position, BaseEffectModule *effect, bool enabled, int knob, bool ring, float value) {
+    const int count = KnobCount(effect);
+    const int x = KnobX(position, knob, count);
+    const Look &look = LookFor(effect);
+    const uint16_t body = enabled ? look.color : Dim(look.color);
+    // Clear the knob's square first so an old pointer or ring does not linger.
+    screen::Fill(x - kKnobR - 5, kKnobY - kKnobR - 5, x + kKnobR + 5, kKnobY + kKnobR + 5, body);
+    screen::FillCircle(x, kKnobY, kKnobR + 4, ring ? screen::kWhite : kKnobRim);
+    screen::FillCircle(x, kKnobY, kKnobR, kKnobBlack);
+    // Pointer: a dot near the rim, swept over 270 degrees like a real pot (7 o'clock to 5 o'clock).
+    const float angle = (-135.0f + 270.0f * Clamp01(value)) * 3.14159265f / 180.0f;
+    const int px = x + (int)(sinf(angle) * (kKnobR - 8));
+    const int py = kKnobY - (int)(cosf(angle) * (kKnobR - 8));
+    screen::FillCircle(px, py, 4, enabled ? screen::kWhite : screen::kGrey);
+}
+
+void PedalView::DrawCard(int position, BaseEffectModule *effect, bool enabled, bool selected, int ringKnob) {
+    const int x0 = SlotX(position), x1 = x0 + kSlotW - 1, cx = (x0 + x1) / 2;
+    const Look &look = LookFor(effect);
+    const uint16_t body = enabled ? look.color : Dim(look.color);
+    const uint16_t ink = enabled ? (look.darkText ? screen::kBlack : screen::kWhite) : screen::kGrey;
+
+    // Jog wheel selection outline sits in the gap around the card.
+    screen::Frame(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, 4, selected ? screen::kWhite : screen::kBlack);
+    screen::Fill(x0, kTop, x1, kBottom, body);
+
+    if (effect == nullptr) {
+        screen::TextCentered(cx, 200, "EMPTY", 2, ink);
+        return;
+    }
+
+    // LED
+    if (enabled) {
+        screen::FillCircle(cx, kLedY, 11, kLedGlow);
+        screen::FillCircle(cx, kLedY, 7, kLedOn);
+    } else {
+        screen::FillCircle(cx, kLedY, 7, kLedOff);
+    }
+
+    // Knobs and their labels
+    const int count = KnobCount(effect);
+    for (int k = 0; k < count; k++) {
+        const float value = ParameterMagnitude(effect, k);
+        DrawKnob(position, effect, enabled, k, k == ringKnob, value);
+        m_drawn[position].knobValue[k] = value;
+        char label[12];
+        KnobLabel(label, sizeof(label), effect->GetParameterName(k));
+        screen::TextCentered(KnobX(position, k, count), kLabelY, label, 1, ink, true);
+    }
+
+    // Name band
+    screen::Fill(x0, kBandTop, x1, kBandBottom, screen::kBlack);
+    char name[24];
+    Upper(name, sizeof(name), effect->GetName());
+    const bool big = screen::TextWidth(name, 2) <= kSlotW - 12;
+    screen::TextCentered(cx, big ? kBandTop + 6 : kBandTop + 16, name, big ? 2 : 1, enabled ? screen::kWhite : screen::kGrey);
+
+    // Footplate with grooves, and the slot number
+    const uint16_t plate = enabled ? kPlate : Dim(kPlate);
+    const uint16_t groove = enabled ? kPlateGroove : Dim(kPlateGroove);
+    screen::Fill(x0 + 12, kPlateTop, x1 - 12, kPlateBottom, plate);
+    for (int y = kPlateTop + 10; y < kPlateBottom - 6; y += 12) {
+        screen::Fill(x0 + 20, y, x1 - 20, y + 2, groove);
+    }
+    char num[2] = {(char)('1' + position), 0};
+    screen::Fill(cx - 18, kPlateBottom - 34, cx + 18, kPlateBottom - 8, plate);
+    screen::TextCentered(cx, kPlateBottom - 31, num, 1, screen::kBlack);
 }
 
 void PedalView::DrawCpu(float cpuAvg) {
     // Whole percent only, and only when it changes: every redraw is a burst of SPI traffic,
     // which the breadboard wiring couples into the audio as a faint tick.
+    m_cpuLast = cpuAvg;
+    if (m_slider.open) {
+        return;
+    }
     const int percent = (int)(cpuAvg * 100.0f + 0.5f);
     if (percent == m_cpuShown) {
         return;
@@ -114,11 +283,69 @@ void PedalView::DrawCpu(float cpuAvg) {
     screen::Text(x1 - screen::TextWidth(text, 1), 18, text, 1, screen::kGrey);
 }
 
+void PedalView::DrawSliderBar() {
+    BaseEffectModule *effect = m_slider.effect;
+    screen::Fill(0, 0, screen::kWidth - 1, kBarBottom, screen::kBlack);
+    screen::Fill(0, 0, screen::kWidth - 1, kBarBottom - 4, kPanel);
+
+    char effectName[24], paramName[24], label[48];
+    Upper(effectName, sizeof(effectName), effect->GetName());
+    Upper(paramName, sizeof(paramName), effect->GetParameterName(m_slider.param));
+    snprintf(label, sizeof(label), "%s %s", effectName, paramName);
+    screen::Text(12, 19, label, 1, screen::kWhite);
+
+    screen::Fill(kMinusX0, 8, kMinusX1, 50, kButton);
+    screen::TextCentered((kMinusX0 + kMinusX1) / 2, 9, "-", 2, screen::kWhite);
+    screen::Fill(kPlusX0, 8, kPlusX1, 50, kButton);
+    screen::TextCentered((kPlusX0 + kPlusX1) / 2, 9, "+", 2, screen::kWhite);
+    screen::Fill(kDoneX0, 8, kDoneX1, 50, kButton);
+    screen::TextCentered((kDoneX0 + kDoneX1) / 2, 19, "DONE", 1, screen::kWhite);
+
+    m_slider.drawnValue = -1.0f;
+    m_slider.barDrawn = true;
+    DrawSliderValue();
+}
+
+void PedalView::DrawSliderValue() {
+    if (fabsf(m_slider.value - m_slider.drawnValue) < 0.001f) {
+        return;
+    }
+    const uint16_t color = LookFor(m_slider.effect).color;
+    const int split = kTrackX0 + (int)(m_slider.value * (kTrackX1 - kTrackX0));
+    const int oldSplit = m_slider.drawnValue < 0.0f ? -1 : kTrackX0 + (int)(m_slider.drawnValue * (kTrackX1 - kTrackX0));
+
+    if (oldSplit < 0) {
+        screen::Fill(kTrackX0, 22, kTrackX1, 38, screen::kDarkGrey);
+        screen::Fill(kTrackX0, 22, split, 38, color);
+    } else {
+        // Only repaint the part of the track that changed, plus the handle.
+        screen::Fill(oldSplit - 4, 12, oldSplit + 4, 48, kPanel);
+        if (split > oldSplit) {
+            screen::Fill(oldSplit - 4, 22, split, 38, color);
+        } else {
+            screen::Fill(split, 22, oldSplit + 4, 38, screen::kDarkGrey);
+            screen::Fill(oldSplit - 4, 22, split, 38, color);
+        }
+        screen::Fill(kTrackX0 - 4, 22, kTrackX0 - 1, 38, kPanel);
+        screen::Fill(kTrackX1 + 1, 22, kTrackX1 + 4, 38, kPanel);
+    }
+    screen::Fill(split - 3, 12, split + 3, 48, screen::kWhite);
+
+    char text[16];
+    ValueText(text, sizeof(text), m_slider.effect, m_slider.param, m_slider.value);
+    screen::Fill(kPlusX1 + 4, 12, kDoneX0 - 4, 48, kPanel);
+    screen::TextCentered(kValueCx, 19, text, 1, screen::kWhite);
+    m_slider.drawnValue = m_slider.value;
+}
+
 void PedalView::DrawAll(SlotBoard &board, int selected, float cpuAvg) {
+    m_cpuLast = cpuAvg;
     screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
-    screen::Text(kMargin, 8, "MULTI BORKER 5000", 2, screen::kWhite);
-    m_cpuShown = -1;
-    DrawCpu(cpuAvg);
+    if (m_slider.open) {
+        DrawSliderBar();
+    } else {
+        DrawTitle();
+    }
     for (Drawn &d : m_drawn) {
         d.valid = false;
     }
@@ -126,19 +353,137 @@ void PedalView::DrawAll(SlotBoard &board, int selected, float cpuAvg) {
 }
 
 void PedalView::Update(SlotBoard &board, int selected) {
+    // A slider whose effect has left the board closes itself.
+    if (m_slider.open && board.FindEffect(m_slider.effect) < 0) {
+        CloseSlider();
+    }
+    if (m_slider.open && !m_slider.barDrawn) {
+        DrawSliderBar();
+    } else if (!m_slider.open && m_slider.barDrawn) {
+        m_slider.barDrawn = false;
+        DrawTitle();
+    }
+    if (m_slider.open) {
+        DrawSliderValue();
+    }
+
     for (int i = 0; i < SlotBoard::kSlotCount; i++) {
         BaseEffectModule *effect = board.GetEffectAt(i);
         const bool enabled = board.IsEnabled(i);
         const bool isSelected = (i == selected);
+        const int ringKnob = (m_slider.open && m_slider.effect == effect && effect != nullptr) ? m_slider.param : -1;
         Drawn &d = m_drawn[i];
-        if (d.valid && d.effect == effect && d.enabled == enabled && d.selected == isSelected) {
+        if (!d.valid || d.effect != effect || d.enabled != enabled || d.selected != isSelected) {
+            DrawCard(i, effect, enabled, isSelected, ringKnob);
+            d.effect = effect;
+            d.enabled = enabled;
+            d.selected = isSelected;
+            d.ringKnob = ringKnob;
+            d.valid = true;
             continue;
         }
-        DrawSlot(i, effect, enabled, isSelected);
-        d.effect = effect;
-        d.enabled = enabled;
-        d.selected = isSelected;
-        d.valid = true;
+        // Same card: only redraw knobs that moved or gained/lost the white ring.
+        const int count = KnobCount(effect);
+        for (int k = 0; k < count; k++) {
+            const float value = ParameterMagnitude(effect, k);
+            const bool ringChanged = (d.ringKnob == k) != (ringKnob == k);
+            if (ringChanged || fabsf(value - d.knobValue[k]) > 0.004f) {
+                DrawKnob(i, effect, enabled, k, ringKnob == k, value);
+                d.knobValue[k] = value;
+            }
+        }
+        d.ringKnob = ringKnob;
+    }
+}
+
+// ---------------------------------------------------------------- hit testing and slider
+
+int PedalView::SlotAt(int x, int y) {
+    if (y < kTop - 6 || y > kBottom + 6) {
+        return -1;
+    }
+    for (int i = 0; i < SlotBoard::kSlotCount; i++) {
+        // Count half of each gap as part of the card, so a finger near the edge still lands.
+        if (x >= SlotX(i) - kGap / 2 && x < SlotX(i) + kSlotW + kGap / 2) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int PedalView::KnobAt(SlotBoard &board, int slot, int x, int y) const {
+    if (slot < 0 || y < kKnobY - kKnobR - 14 || y > kLabelY + 16) {
+        return -1;
+    }
+    const int count = KnobCount(board.GetEffectAt(slot));
+    for (int k = 0; k < count; k++) {
+        const int kx = KnobX(slot, k, count);
+        if (x >= kx - kKnobSpacing / 2 && x < kx + kKnobSpacing / 2) {
+            return k;
+        }
+    }
+    return -1;
+}
+
+void PedalView::OpenSlider(SlotBoard &board, int slot, int knob) {
+    BaseEffectModule *effect = board.GetEffectAt(slot);
+    if (effect == nullptr || knob < 0 || knob >= KnobCount(effect)) {
+        return;
+    }
+    m_slider.open = true;
+    m_slider.effect = effect;
+    m_slider.param = knob;
+    m_slider.value = ParameterMagnitude(effect, knob);
+    m_slider.barDrawn = false; // drawn by the next Update()
+}
+
+void PedalView::CloseSlider() { m_slider.open = false; }
+
+PedalView::SliderHit PedalView::SliderHitAt(int x, int y) const {
+    if (!m_slider.open || y > kBarBottom + 8) {
+        return SliderHit::None;
+    }
+    if (x >= kMinusX0 - 6 && x <= kMinusX1 + 6) {
+        return SliderHit::Minus;
+    }
+    if (x >= kPlusX0 - 6 && x <= kPlusX1 + 6) {
+        return SliderHit::Plus;
+    }
+    if (x >= kDoneX0 - 6) {
+        return SliderHit::Done;
+    }
+    if (x >= kTrackX0 - 16 && x <= kTrackX1 + 16) {
+        return SliderHit::Track;
+    }
+    return SliderHit::None;
+}
+
+float PedalView::TrackValueAt(int x) const { return Clamp01((float)(x - kTrackX0) / (float)(kTrackX1 - kTrackX0)); }
+
+float PedalView::SetSliderValue(float value) {
+    m_slider.value = Clamp01(value);
+    return m_slider.value;
+}
+
+float PedalView::StepSlider(int direction, float fineStep) {
+    BaseEffectModule *effect = m_slider.effect;
+    if (!m_slider.open || effect == nullptr) {
+        return m_slider.value;
+    }
+    switch (effect->GetParameterType(m_slider.param)) {
+    case ParameterValueType::Bool:
+        return SetSliderValue(direction > 0 ? 1.0f : 0.0f);
+    case ParameterValueType::Binned: {
+        const int count = effect->GetParameterBinCount(m_slider.param);
+        if (count <= 0) {
+            return m_slider.value;
+        }
+        int bin = (int)(m_slider.value * count) + direction; // 0-based
+        bin = bin < 0 ? 0 : (bin >= count ? count - 1 : bin);
+        return SetSliderValue((bin + 0.5f) / count);
+    }
+    default:
+        return SetSliderValue(m_slider.value + direction * fineStep);
     }
 }
 

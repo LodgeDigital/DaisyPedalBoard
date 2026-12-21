@@ -17,9 +17,11 @@ bool Ready();
 
 void Fill(int x0, int y0, int x1, int y1, uint16_t color);           // inclusive corners
 void Frame(int x0, int y0, int x1, int y1, int thickness, uint16_t color);
-int  TextWidth(const char* text, int scale);
-void Text(int x, int y, const char* text, int scale, uint16_t color); // y = top of the text
-void TextCentered(int cx, int y, const char* text, int scale, uint16_t color);
+void FillCircle(int cx, int cy, int r, uint16_t color);
+// Text: 12 x 20 font, or the 7 x 13 font when small is true; scale multiplies it. y = top of the text.
+int  TextWidth(const char* text, int scale, bool small = false);
+void Text(int x, int y, const char* text, int scale, uint16_t color, bool small = false);
+void TextCentered(int cx, int y, const char* text, int scale, uint16_t color, bool small = false);
 
 /** Start the touch panel (GT911). Call after Init() succeeds. False if it does not answer. */
 bool TouchStart();
