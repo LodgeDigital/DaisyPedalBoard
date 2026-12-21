@@ -403,9 +403,9 @@ static int TouchRead(uint16_t& x, uint16_t& y)
     uint8_t buf[8] = {0};
     if(!GtRead(0x814E, buf, 8))
         return -1;
-    GtWrite1(0x814E, 0); // must clear the buffer-status flag after every read
     if(!(buf[0] & 0x80))
-        return 0;
+        return -2; // no new report yet: NOT the same as "no fingers", which comes as a ready report with n = 0
+    GtWrite1(0x814E, 0); // clear the buffer-status flag after reading a ready report
     int n = buf[0] & 0x0F;
     if(n == 0)
         return 0;
@@ -416,6 +416,18 @@ static int TouchRead(uint16_t& x, uint16_t& y)
 }
 
 // ---------------------------------------------------------------- public API
+static const uint32_t kPageBytes = (uint32_t)PORTRAIT_W * PORTRAIT_H * 2; // 16 bpp
+static const uint32_t kOffscreen = kPageBytes;                            // page 1 (page 0 is shown)
+
+static void SetCanvas(uint32_t address)
+{
+    RegWrite(0x50, address);
+    RegWrite(0x51, address >> 8);
+    RegWrite(0x52, address >> 16);
+    RegWrite(0x53, address >> 24);
+}
+
+
 static bool s_ready = false;
 static bool s_pinsDone = false;
 
@@ -442,6 +454,9 @@ bool Init()
     if(!LtInit())
         return false;
     FillPortrait(0, 0, PORTRAIT_W - 1, PORTRAIT_H - 1, 0x0000);
+    SetCanvas(kOffscreen); // clear the off-screen page too
+    FillPortrait(0, 0, PORTRAIT_W - 1, PORTRAIT_H - 1, 0x0000);
+    SetCanvas(0);
     backlight.Write(true);
     s_ready = true;
     return true;
@@ -483,6 +498,69 @@ void FillCircle(int cx, int cy, int r, uint16_t color)
     RegWrite(0x79, r);  RegWrite(0x7A, r >> 8);
     RegWrite(0x76, 0xC0); // start, filled, circle/ellipse
     WaitStatusClear(0x08, 200);
+}
+
+// ---- off-screen drawing: draw into a second page of the controller's memory, then copy the
+// finished rectangle to the visible page with the block transfer engine (BTE), so a redrawn pedal
+// appears at once instead of being painted in front of you.
+#ifndef SCREEN_OFFSCREEN
+#define SCREEN_OFFSCREEN 1 // 0: draw straight onto the screen (make ... OFFSCREEN=0)
+#endif
+
+void BeginOffscreen()
+{
+    if(SCREEN_OFFSCREEN && s_ready)
+        SetCanvas(kOffscreen);
+}
+
+static void Reg32(uint8_t reg, uint32_t v)
+{
+    RegWrite(reg, v);
+    RegWrite(reg + 1, v >> 8);
+    RegWrite(reg + 2, v >> 16);
+    RegWrite(reg + 3, v >> 24);
+}
+
+static void Reg16(uint8_t reg, uint16_t v)
+{
+    RegWrite(reg, v);
+    RegWrite(reg + 1, v >> 8);
+}
+
+void EndOffscreen(int x0, int y0, int x1, int y1)
+{
+    if(!SCREEN_OFFSCREEN || !s_ready)
+        return;
+    SetCanvas(0);
+    if(x0 < 0) x0 = 0;
+    if(y0 < 0) y0 = 0;
+    if(x1 > LAND_W - 1) x1 = LAND_W - 1;
+    if(y1 > LAND_H - 1) y1 = LAND_H - 1;
+    if(x1 < x0 || y1 < y0)
+        return;
+    uint16_t ax, ay, bx, by;
+    ToPortrait(x0, y0, ax, ay);
+    ToPortrait(x1, y1, bx, by);
+    const uint16_t px = ax < bx ? ax : bx, py = ay < by ? ay : by;
+    const uint16_t w = (ax < bx ? bx - ax : ax - bx) + 1, h = (ay < by ? by - ay : ay - by) + 1;
+
+    Reg32(0x93, kOffscreen);  // source 0: the off-screen page
+    Reg16(0x97, PORTRAIT_W);
+    Reg16(0x99, px);
+    Reg16(0x9B, py);
+    Reg32(0xA7, 0);           // destination: the visible page
+    Reg16(0xAB, PORTRAIT_W);
+    Reg16(0xAD, px);
+    Reg16(0xAF, py);
+    Reg16(0xB1, w);
+    Reg16(0xB3, h);
+    RegWrite(0x92, 0x25);     // 16 bpp source 0, source 1 and destination
+    RegWrite(0x91, 0xC2);     // ROP "source 0", operation "memory copy with ROP"
+    RegWrite(0x90, 0x10);     // start
+    uint32_t t0 = System::GetNow();
+    while(RegRead(0x90) & 0x10)
+        if(System::GetNow() - t0 > 100)
+            break;
 }
 
 struct FontInfo

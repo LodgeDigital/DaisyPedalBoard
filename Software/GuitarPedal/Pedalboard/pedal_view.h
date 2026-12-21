@@ -78,6 +78,8 @@ class PedalView {
 
     void DrawTitle();
     void DrawCard(int position, BaseEffectModule *effect, bool enabled, bool selected, int ringKnob);
+    void DrawCardFace(int position, BaseEffectModule *effect, bool enabled, int ringKnob, int x0, int x1, int cx, const void *look,
+                      uint16_t ink);
     void DrawKnob(int position, BaseEffectModule *effect, bool enabled, int knob, bool ring, float value);
     void DrawSliderBar();
     void DrawSliderValue();

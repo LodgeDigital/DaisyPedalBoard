@@ -217,14 +217,26 @@ void PedalView::DrawCard(int position, BaseEffectModule *effect, bool enabled, b
     const uint16_t body = enabled ? look.color : Dim(look.color);
     const uint16_t ink = enabled ? (look.darkText ? screen::kBlack : screen::kWhite) : screen::kGrey;
 
+    // Drawn off-screen and copied over in one go, so the change appears at once.
+    screen::BeginOffscreen();
+    screen::Fill(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, screen::kBlack);
     // Jog wheel selection outline, in the gap around the card, only while the wheel is in use.
-    screen::Frame(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, 4, selected ? screen::kWhite : screen::kBlack);
+    if (selected) {
+        screen::Frame(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, 4, screen::kWhite);
+    }
     screen::Fill(x0, kTop, x1, kBottom, body);
-
     if (effect == nullptr) {
         screen::TextCentered(cx, 200, "EMPTY", 2, ink);
-        return;
+    } else {
+        DrawCardFace(position, effect, enabled, ringKnob, x0, x1, cx, &look, ink);
     }
+    screen::EndOffscreen(x0 - 6, kTop - 6, x1 + 6, kBottom + 6);
+}
+
+void PedalView::DrawCardFace(int position, BaseEffectModule *effect, bool enabled, int ringKnob, int x0, int x1, int cx,
+                             const void *lookPtr, uint16_t ink) {
+    const Look &look = *static_cast<const Look *>(lookPtr);
+    (void)look;
 
     // LED
     if (enabled) {

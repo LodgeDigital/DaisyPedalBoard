@@ -240,6 +240,7 @@ int main(void) {
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
     enum class TouchTarget { None, Card, Knob, Track, SliderButton };
     uint32_t lastTouchPoll = 0;
+    uint32_t lastTouchReport = 0;
     TouchTarget touchTarget = TouchTarget::None;
     int touchStartSlot = -1, touchStartKnob = -1;
     int touchLastX = 0, touchLastY = 0;
@@ -270,7 +271,7 @@ int main(void) {
         if (touchEvent || (fingerDown && now - lastTouchPoll >= 25)) {
             lastTouchPoll = now;
             int x = 0, y = 0;
-            const int fingers = screen::ReadTouch(x, y);
+            int fingers = screen::ReadTouch(x, y);
             if (fingers > 0) {
                 if (!fingerDown) {
                     // Finger down: decide what it is aimed at.
@@ -299,7 +300,14 @@ int main(void) {
                 }
                 touchLastX = x;
                 touchLastY = y;
-            } else if (fingers == 0 && fingerDown) {
+            } else if (fingers == -2 && fingerDown && now - lastTouchReport > 300) {
+                // No report for a while with a finger supposedly down: treat it as lifted.
+                fingers = 0;
+            }
+            if (fingers > 0) {
+                lastTouchReport = now;
+            }
+            if (fingers == 0 && fingerDown) {
                 // Finger up: act on taps and drags.
                 fingerDown = false;
                 const int endSlot = PedalView::SlotAt(touchLastX, touchLastY);

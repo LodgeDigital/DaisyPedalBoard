@@ -27,6 +27,9 @@ C_DEFS += -DPEDALBOARD_LINEUP=$(LINEUP)
 # make PEDALBOARD=1 SHOWCPU=0 leaves the CPU readout off the screen (it is still printed over USB serial)
 SHOWCPU ?= 1
 C_DEFS += -DPEDALBOARD_SHOW_CPU=$(SHOWCPU)
+# make PEDALBOARD=1 OFFSCREEN=0 draws pedals straight onto the screen instead of off-screen and copied
+OFFSCREEN ?= 1
+C_DEFS += -DSCREEN_OFFSCREEN=$(OFFSCREEN)
 
 # Library Locations
 DAISYSP_DIR ?= dependencies/DaisySP

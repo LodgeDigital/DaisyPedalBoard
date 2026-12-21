@@ -17,6 +17,11 @@ bool Ready();
 
 void Fill(int x0, int y0, int x1, int y1, uint16_t color);           // inclusive corners
 void Frame(int x0, int y0, int x1, int y1, int thickness, uint16_t color);
+/** Send drawing to an off-screen page until EndOffscreen(), which copies the given rectangle
+    (inclusive corners) to the screen in one go. Draw the whole rectangle in between. */
+void BeginOffscreen();
+void EndOffscreen(int x0, int y0, int x1, int y1);
+
 void FillCircle(int cx, int cy, int r, uint16_t color);
 // Text: 12 x 20 font, or the 7 x 13 font when small is true; scale multiplies it. y = top of the text.
 int  TextWidth(const char* text, int scale, bool small = false);
@@ -29,7 +34,8 @@ bool TouchStart();
 /** True (once) if the panel has signalled new touch data since the last call. Cheap: no bus traffic. */
 bool TouchEvent();
 
-/** Number of fingers down (0..5), or -1 if touch is not running or the read failed.
+/** Number of fingers down (0..5); -2 if the panel has no new report yet (keep the last state);
+    -1 if touch is not running or the read failed.
     x, y: first finger, in the same landscape pixels as drawing. One short I2C exchange. */
 int ReadTouch(int& x, int& y);
 

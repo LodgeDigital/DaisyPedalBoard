@@ -88,6 +88,10 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   effect through a queue applied in the audio callback. Shaded bitmap pedals (QSPI + BTE) still to come.
   Bench 2026-12-21: works well (circle engine OK on the LT7683). Anthony's changes: tap-to-switch only from the name band down;
   the white jog outline shows only while the jog wheel is in use (2 s after a turn), not all the time.
+  Fix: touch toggles sometimes bounced (on then straight off). Cause: a 'no new report' read was taken as 'finger lifted'. Now only a ready
+  report with 0 fingers (or 300 ms with no report) counts as a lift. Card redraws now go to an off-screen page and are copied to the
+  screen with the BTE (canvas 0x50-0x53, BTE 0x90-0xB4, memory copy with ROP 0xC2), so a pedal changes at once. Untested;
+  OFFSCREEN=0 builds the old direct drawing.
 
 ## Input buffer as built (breadboard)
 
