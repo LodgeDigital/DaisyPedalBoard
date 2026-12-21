@@ -154,6 +154,35 @@ static float DSY_SDRAM_BSS s_artScratch[pedal_art::kScratchFloats];
 static bool s_artReady[kArtMax];
 static bool s_artMissing[kArtMax]; // no artwork for this effect: drawn the old flat way
 static uint32_t s_artDrawMs = 0, s_artSendMs = 0;
+static bool s_artFromFlash = false;
+
+// Finished pictures are also saved in the Seed's 8 MB flash chip, so each one is only ever drawn
+// once (after a firmware update that changes the artwork, they are drawn again). The program
+// itself sits at the start of that chip (from 256 KB, about 0.4 MB); pictures use 4 MB..7.7 MB.
+// Each picture has a slot of 36 x 4 KB sectors: the pixels, then an 8-byte tag saying what it is.
+constexpr uint32_t kArtVersion = 2;               // bump when pedal_art's look changes
+constexpr uint32_t kFlashArtBase = 0x400000;      // offset into the flash chip
+constexpr uint32_t kFlashArtSlot = 36 * 4096;     // bytes per picture slot
+constexpr uint32_t kArtBytes = pedal_art::kW * pedal_art::kH * 2;
+constexpr uint32_t kArtMagic = 0x50454441;        // "PEDA"
+static_assert(kArtBytes + 8 <= kFlashArtSlot, "picture slot too small");
+static daisy::QSPIHandle *s_flash = nullptr;
+
+// What the picture for an effect looks like, as a number: name, knob count, labels and version.
+uint32_t ArtKey(const char *name, int count, const char *const *labels) {
+    uint32_t h = 2166136261u ^ kArtVersion;
+    auto mix = [&h](const char *t) {
+        for (; *t; t++) {
+            h = (h ^ (uint8_t)*t) * 16777619u;
+        }
+        h = (h ^ 0xFF) * 16777619u;
+    };
+    mix(name);
+    for (int k = 0; k < count; k++) {
+        mix(labels[k]);
+    }
+    return h ^ (uint32_t)count;
+}
 
 int ArtPage(int index) { return kArtFirstPage + index / kArtPerPage; }
 int ArtX(int index) { return (index % kArtPerPage) * kArtPitch; }
@@ -181,23 +210,44 @@ bool EnsureArt(BaseEffectModule *effect) {
         KnobLabel(labels[k], sizeof(labels[k]), effect->GetParameterName(k));
         labelPtrs[k] = labels[k];
     }
-    const uint32_t t0 = daisy::System::GetNow();
-    if (!pedal_art::Card(effect->GetName(), count, labelPtrs, s_artPixels, s_artScratch)) {
+    uint8_t r, g, b;
+    bool dark;
+    if (!pedal_art::BodyFor(effect->GetName(), &r, &g, &b, &dark)) {
         s_artMissing[index] = true;
         return false;
     }
+    const uint32_t t0 = daisy::System::GetNow();
+    const uint32_t key = ArtKey(effect->GetName(), count, labelPtrs);
+    const uint32_t offset = kFlashArtBase + (uint32_t)index * kFlashArtSlot;
+    const uint16_t *pixels = s_artPixels;
+    const uint32_t *tag = s_flash != nullptr ? (const uint32_t *)s_flash->GetData(offset + kArtBytes) : nullptr;
+    s_artFromFlash = tag != nullptr && tag[0] == kArtMagic && tag[1] == key;
+    if (s_artFromFlash) {
+        pixels = (const uint16_t *)s_flash->GetData(offset); // read straight from the flash chip
+    } else {
+        pedal_art::Card(effect->GetName(), count, labelPtrs, s_artPixels, s_artScratch);
+        if (s_flash != nullptr) {
+            // Save it for next time: erase the slot, write the pixels, then the tag (last, so a
+            // power cut part way leaves no tag and the picture is simply drawn again).
+            uint32_t newTag[2] = {kArtMagic, key};
+            s_flash->Erase(offset, offset + kFlashArtSlot);
+            s_flash->Write(offset, kArtBytes, (uint8_t *)s_artPixels);
+            s_flash->Write(offset + kArtBytes, sizeof(newTag), (uint8_t *)newTag);
+            SCB_InvalidateDCache_by_Addr((uint32_t *)s_flash->GetData(offset), kFlashArtSlot);
+        }
+    }
     const uint32_t t1 = daisy::System::GetNow();
     screen::DrawToPage(ArtPage(index));
-    screen::WritePixels(ArtX(index), 0, pedal_art::kW, pedal_art::kH, s_artPixels);
+    screen::WritePixels(ArtX(index), 0, pedal_art::kW, pedal_art::kH, pixels);
     screen::DrawToPage(0);
     s_artDrawMs = t1 - t0;
     s_artSendMs = daisy::System::GetNow() - t1;
     s_artReady[index] = true;
     // Bench timing, small under the first pedal (for tuning; goes once the speeds are settled).
-    char text[48];
-    snprintf(text, sizeof(text), "%s: draw %lu ms, send %lu ms   ", effect->GetName(), (unsigned long)s_artDrawMs,
-             (unsigned long)s_artSendMs);
-    screen::Fill(kMargin, kBottom + 8, kMargin + 48 * 7, kBottom + 8 + 12, screen::kBlack);
+    char text[64];
+    snprintf(text, sizeof(text), "%s: %s %lu ms, send %lu ms   ", effect->GetName(), s_artFromFlash ? "load" : "draw+save",
+             (unsigned long)s_artDrawMs, (unsigned long)s_artSendMs);
+    screen::Fill(kMargin, kBottom + 8, kMargin + 60 * 7, kBottom + 8 + 12, screen::kBlack);
     screen::Text(kMargin, kBottom + 8, text, 1, screen::kGrey, true);
     return true;
 }
@@ -388,6 +438,8 @@ bool PedalView::PrepareArtStep() {
     }
     return false;
 }
+
+void PedalView::SetPictureStore(daisy::QSPIHandle *flash) { s_flash = flash; }
 
 void PedalView::ForgetArt() {
     for (int i = 0; i < kArtMax; i++) {

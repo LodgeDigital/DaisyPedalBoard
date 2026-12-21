@@ -152,6 +152,10 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   (five per page); the other pedals are drawn in the background after 2 s with no touch. Cards are a block copy; knob
   pointers (white dots), the knob ring, the lit LED and the slot number are drawn live. Footswitches and audio are never
   held up (callback); touch waits while a picture is being drawn. Draw and send times show under the first pedal.
+  Bench v1 (2026-12-21): draw 4.5-5.8 s per pedal on the Seed, send 0.635 s. v2 (pedalboard_pictures_v2.bin): each
+  part only works on the pixels near it and the vertical blur runs row by row (2.7x faster on a PC, same look), and
+  finished pictures are saved in the QSPI flash (offset 4 MB, 36 x 4 KB per picture, 8-byte tag = magic + hash of name,
+  labels and kArtVersion), so each is drawn once; later starts just load and send. Bump kArtVersion when the look changes.
 
 ## Input buffer as built (breadboard)
 

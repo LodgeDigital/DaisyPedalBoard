@@ -1,6 +1,7 @@
 #pragma once
 #include "slot_board.h"
 #include <stdint.h>
+#include "daisy_seed.h"
 
 namespace bkshepherd {
 
@@ -52,6 +53,8 @@ class PedalView {
     /** Draw one more pedal's picture into the screen's spare memory (about a second). Call while
         idle; false once every pedal is there. Pedals on the board are drawn when first shown. */
     bool PrepareArtStep();
+    /** Where finished pictures are saved so they are drawn only once (the Seed's flash chip). */
+    void SetPictureStore(daisy::QSPIHandle *flash);
     /** Forget the stored pictures (after the screen was re-initialised). */
     void ForgetArt();
     /** How long the last picture took to draw on the Seed and to send to the screen. */

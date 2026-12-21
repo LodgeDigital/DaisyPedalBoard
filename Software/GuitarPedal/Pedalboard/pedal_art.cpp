@@ -11,8 +11,23 @@ constexpr int SW = kW * S, SH = kH * S, N = SW * SH;
 
 // The surface being built (all in scratch memory).
 struct Surface {
-    float *h, *ar, *ag, *ab, *spec, *shine, *tmp1, *tmp2;
+    float *h, *ar, *ag, *ab, *spec, *shine, *tmp1, *tmp2, *tmp3;
 };
+
+// A rectangle of the scaled picture to work on (inclusive start, exclusive end), so each part only
+// touches the pixels near it: the Seed is far slower than a PC, and most of the time went on whole-
+// picture passes for small parts like knobs.
+struct Area {
+    int i0, j0, i1, j1;
+};
+
+// Area covering card pixels x0..x1, y0..y1 plus a margin, clipped to the picture.
+inline Area Around(float x0, float y0, float x1, float y1, float margin) {
+    auto clip = [](int v, int hi) { return v < 0 ? 0 : (v > hi ? hi : v); };
+    return {clip((int)floorf((x0 - margin) * S), SW), clip((int)floorf((y0 - margin) * S), SH),
+            clip((int)ceilf((x1 + margin + 1) * S), SW), clip((int)ceilf((y1 + margin + 1) * S), SH)};
+}
+constexpr Area kAll = {0, 0, SW, SH};
 
 inline float Clamp01(float v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 inline float Smooth(float t) {
@@ -69,16 +84,45 @@ void BoxLine(float *p, int n, int stride, int r, float *line) {
     }
 }
 
-// Gaussian blur (three box passes) with sigma in scaled pixels along x and y. line: max(SW, SH).
-void Blur(float *p, float sx, float sy, float *line) {
+// One vertical box-blur pass over an area, working a row at a time (columns would jump through
+// memory, which is slow from the Seed's SDRAM). copy: scratch the size of the picture.
+void BoxRows(float *p, const Area &a, int r, float *copy, float *sum) {
+    if (r <= 0) {
+        return;
+    }
+    const int w = a.i1 - a.i0, h = a.j1 - a.j0;
+    for (int j = 0; j < h; j++) {
+        memcpy(copy + j * w, p + (a.j0 + j) * SW + a.i0, sizeof(float) * w);
+    }
+    auto row = [&](int j) { return copy + (j < 0 ? 0 : (j >= h ? h - 1 : j)) * w; };
+    memset(sum, 0, sizeof(float) * w);
+    for (int j = -r; j <= r; j++) {
+        const float *src = row(j);
+        for (int i = 0; i < w; i++) {
+            sum[i] += src[i];
+        }
+    }
+    const float inv = 1.0f / (2 * r + 1);
+    for (int j = 0; j < h; j++) {
+        float *dst = p + (a.j0 + j) * SW + a.i0;
+        const float *add = row(j + r + 1), *sub = row(j - r);
+        for (int i = 0; i < w; i++) {
+            dst[i] = sum[i] * inv;
+            sum[i] += add[i] - sub[i];
+        }
+    }
+}
+
+// Gaussian blur (three box passes) with sigma in scaled pixels along x and y, over an area.
+// line: max(SW, SH) floats; copy: a picture's worth.
+void Blur(float *p, float sx, float sy, float *line, float *copy, const Area &a = kAll) {
     const int rx = (int)(sqrtf(12 * sx * sx / 3 + 1) / 2), ry = (int)(sqrtf(12 * sy * sy / 3 + 1) / 2);
+    float sum[SW];
     for (int pass = 0; pass < 3; pass++) {
-        for (int y = 0; y < SH; y++) {
-            BoxLine(p + y * SW, SW, 1, rx, line);
+        for (int y = a.j0; y < a.j1; y++) {
+            BoxLine(p + y * SW + a.i0, a.i1 - a.i0, 1, rx, line);
         }
-        for (int x = 0; x < SW; x++) {
-            BoxLine(p + x, SH, SW, ry, line);
-        }
+        BoxRows(p, a, ry, copy, sum);
     }
 }
 
@@ -91,15 +135,18 @@ void Paint(Surface &s, int i, float r, float g, float b, float spec, float shine
 }
 
 // Soft shadow cast by a raised shape (given by its distance function) onto everything around it.
-template <typename Shape> void CastShadow(Surface &s, Shape shape, float dx, float dy, float blur, float strength, float *line) {
-    for (int j = 0; j < SH; j++) {
-        for (int i = 0; i < SW; i++) {
+// box: the shape's extent in card pixels (x0, y0, x1, y1).
+template <typename Shape>
+void CastShadow(Surface &s, Shape shape, const float box[4], float dx, float dy, float blur, float strength, float *line) {
+    const Area a = Around(box[0], box[1], box[2] + dx, box[3] + dy, blur * 3 + 2);
+    for (int j = a.j0; j < a.j1; j++) {
+        for (int i = a.i0; i < a.i1; i++) {
             s.tmp1[j * SW + i] = shape(PX(i) - dx, PX(j) - dy) < 0 ? 1.0f : 0.0f;
         }
     }
-    Blur(s.tmp1, blur * S, blur * S, line);
-    for (int j = 0; j < SH; j++) {
-        for (int i = 0; i < SW; i++) {
+    Blur(s.tmp1, blur * S, blur * S, line, s.tmp3, a);
+    for (int j = a.j0; j < a.j1; j++) {
+        for (int i = a.i0; i < a.i1; i++) {
             if (shape(PX(i), PX(j)) >= 0) {
                 const float k = 1 - strength * s.tmp1[j * SW + i];
                 s.ar[j * SW + i] *= k;
@@ -124,7 +171,8 @@ void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, uint16_t *out, float 
     s.spec = p, p += N;
     s.shine = p, p += N;
     s.tmp1 = p, p += N;
-    s.tmp2 = p;
+    s.tmp2 = p, p += N;
+    s.tmp3 = p;
     float line[SW > SH ? SW : SH];
     memset(s.h, 0, sizeof(float) * N);
     memset(s.ar, 0, sizeof(float) * N * 3);
@@ -151,8 +199,9 @@ void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, uint16_t *out, float 
     }
 
     // Name plate: a black plate set into the body, with four rivets.
-    for (int j = 0; j < SH; j++) {
-        for (int i = 0; i < SW; i++) {
+    const Area plate = Around(10, 117, kW - 11, 171, 1);
+    for (int j = plate.j0; j < plate.j1; j++) {
+        for (int i = plate.i0; i < plate.i1; i++) {
             const int k = j * SW + i;
             const float x = PX(i), y = PX(j);
             const float d = RRect(x, y, 10, 117, kW - 11, 171, 6);
@@ -175,24 +224,33 @@ void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, uint16_t *out, float 
 
     // Footplate: raised brushed metal, casting a shadow, with a recessed ribbed rubber pad and two screws.
     auto foot = [](float x, float y) { return RRect(x, y, 10, 180, kW - 11, 288, 8); };
-    CastShadow(s, foot, 2, 3, 3, 0.55f, line);
-    // Brushing: noise smeared out sideways.
-    for (int k = 0; k < N; k++) {
-        s.tmp2[k] = rng.Normal();
+    static const float kFootBox[4] = {10, 180, kW - 11, 288};
+    CastShadow(s, foot, kFootBox, 2, 3, 3, 0.55f, line);
+    // Brushing: noise smeared out sideways (only over the footplate).
+    const Area fa = Around(10, 180, kW - 11, 288, 1);
+    for (int j = fa.j0; j < fa.j1; j++) {
+        for (int i = fa.i0; i < fa.i1; i++) {
+            s.tmp2[j * SW + i] = rng.Normal();
+        }
     }
-    Blur(s.tmp2, 18.0f * S, 0.4f * S, line);
+    Blur(s.tmp2, 18.0f * S, 0.4f * S, line, s.tmp3, fa);
     {
         double sum2 = 0;
-        for (int k = 0; k < N; k++) {
-            sum2 += s.tmp2[k] * s.tmp2[k];
+        for (int j = fa.j0; j < fa.j1; j++) {
+            for (int i = fa.i0; i < fa.i1; i++) {
+                sum2 += s.tmp2[j * SW + i] * s.tmp2[j * SW + i];
+            }
         }
-        const float scale = 0.035f / sqrtf((float)(sum2 / N) + 1e-12f); // same strength as the mockup
-        for (int k = 0; k < N; k++) {
-            s.tmp2[k] *= scale;
+        const int count = (fa.i1 - fa.i0) * (fa.j1 - fa.j0);
+        const float scale = 0.035f / sqrtf((float)(sum2 / count) + 1e-12f); // same strength as the mockup
+        for (int j = fa.j0; j < fa.j1; j++) {
+            for (int i = fa.i0; i < fa.i1; i++) {
+                s.tmp2[j * SW + i] *= scale;
+            }
         }
     }
-    for (int j = 0; j < SH; j++) {
-        for (int i = 0; i < SW; i++) {
+    for (int j = fa.j0; j < fa.j1; j++) {
+        for (int i = fa.i0; i < fa.i1; i++) {
             const int k = j * SW + i;
             const float x = PX(i), y = PX(j);
             const float d = foot(x, y);
@@ -224,9 +282,11 @@ void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, uint16_t *out, float 
 
     // LED: chrome ring around a dark lens (the light itself is drawn live).
     auto ledOuter = [](float x, float y) { return Circle(x, y, kLedX, kLedY, 11); };
-    CastShadow(s, ledOuter, 1, 2, 1.5f, 0.5f, line);
-    for (int j = 0; j < SH; j++) {
-        for (int i = 0; i < SW; i++) {
+    static const float kLedBox[4] = {kLedX - 11, kLedY - 11, kLedX + 11, kLedY + 11};
+    CastShadow(s, ledOuter, kLedBox, 1, 2, 1.5f, 0.5f, line);
+    const Area la = Around(kLedBox[0], kLedBox[1], kLedBox[2], kLedBox[3], 1);
+    for (int j = la.j0; j < la.j1; j++) {
+        for (int i = la.i0; i < la.i1; i++) {
             const int k = j * SW + i;
             const float d = Circle(PX(i), PX(j), kLedX, kLedY, kLedLensR);
             if (d < 0) {
@@ -242,9 +302,11 @@ void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, uint16_t *out, float 
     for (int n = 0; n < knobs; n++) {
         const float kx = (float)KnobX(n, knobs);
         auto outer = [kx](float x, float y) { return Circle(x, y, kx, kKnobY, kKnobR); };
-        CastShadow(s, outer, 3, 4, 3, 0.7f, line);
-        for (int j = 0; j < SH; j++) {
-            for (int i = 0; i < SW; i++) {
+        const float box[4] = {kx - kKnobR, kKnobY - kKnobR, kx + kKnobR, kKnobY + kKnobR};
+        CastShadow(s, outer, box, 3, 4, 3, 0.7f, line);
+        const Area ka = Around(box[0], box[1], box[2], box[3], 1);
+        for (int j = ka.j0; j < ka.j1; j++) {
+            for (int i = ka.i0; i < ka.i1; i++) {
                 const int k = j * SW + i;
                 const float x = PX(i), y = PX(j);
                 const float d = outer(x, y);
@@ -275,7 +337,8 @@ void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, uint16_t *out, float 
     const float hl = sqrtf(hx * hx + hy * hy + hz * hz);
     hx /= hl, hy /= hl, hz /= hl;
     memcpy(s.tmp1, s.h, sizeof(float) * N);
-    Blur(s.tmp1, 6.0f * S, 6.0f * S, line);
+    Blur(s.tmp1, 6.0f * S, 6.0f * S, line, s.tmp3);
+    float lastNh = -1, lastShine = -1, lastPow = 0;
     for (int j = 0; j < SH; j++) {
         for (int i = 0; i < SW; i++) {
             const int k = j * SW + i;
@@ -286,7 +349,14 @@ void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, uint16_t *out, float 
             nx /= nl, ny /= nl, nz /= nl;
             const float diff = fmaxf(nx * Lx + ny * Ly + nz * Lz, 0);
             const float nh = fmaxf(nx * hx + ny * hy + nz * hz, 0);
-            const float spec = s.spec[k] > 0 ? powf(nh, s.shine[k]) * s.spec[k] : 0;
+            // Flat areas give the same nh pixel after pixel: reuse the last power (powf is slow on the Seed).
+            float spec = 0;
+            if (s.spec[k] > 0) {
+                if (nh != lastNh || s.shine[k] != lastShine) {
+                    lastNh = nh, lastShine = s.shine[k], lastPow = powf(nh, lastShine);
+                }
+                spec = lastPow * s.spec[k];
+            }
             float ao = 1 - (s.tmp1[k] - s.h[k]) * 0.06f / S;
             ao = ao < 0.55f ? 0.55f : (ao > 1 ? 1 : ao);
             const float lit = (0.45f + 0.9f * diff) * ao;

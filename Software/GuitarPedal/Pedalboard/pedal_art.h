@@ -19,9 +19,9 @@ constexpr int kKnobR = 22;    // knob skirt radius
 constexpr int kKnobCapR = 16; // domed cap (where the pointer goes)
 constexpr int kLedX = kW / 2, kLedY = 20, kLedLensR = 8;
 
-/** Working memory Render() needs, in floats. Put it in SDRAM on the Seed (about 9 MB). */
+/** Working memory Render() needs, in floats. Put it in SDRAM on the Seed (about 10 MB). */
 constexpr int kSuper = 2; // drawn 2x larger and scaled down for smooth edges
-constexpr int kScratchFloats = (kW * kSuper) * (kH * kSuper) * 8;
+constexpr int kScratchFloats = (kW * kSuper) * (kH * kSuper) * 9;
 
 /** x position of knob k (0..count-1) on a card with `count` knobs (1..4). */
 int KnobX(int k, int count);

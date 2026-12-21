@@ -233,6 +233,7 @@ int main(void) {
     // Twice a second, print the audio CPU load in tenths of a percent (500 = 50.0%) over USB serial.
     // Over 800 means little headroom; at 1000 the audio will crackle or drop out.
     PedalView view;
+    view.SetPictureStore(&hardware.seed.qspi); // pictures are saved in flash and drawn only once
     uint32_t lastScreenTry = 0;
     uint32_t lastCpu = System::GetNow();
     [[maybe_unused]] uint32_t lastCpuDrawn = 0;
