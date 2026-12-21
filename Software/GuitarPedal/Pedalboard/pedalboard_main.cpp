@@ -304,7 +304,7 @@ int main(void) {
     //  - touch one card and lift off over another: move that pedal there (the others slide along).
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
     // If the panel stops answering (I2C errors), touch is restarted rather than left dead.
-    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Choose, Presets, PresetsButton };
+    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Choose, Presets, PresetsButton, Keyboard };
     uint32_t lastTouchPoll = 0;
     uint32_t lastTouchReport = 0;
     uint32_t lastTouchCheck = 0;
@@ -312,6 +312,8 @@ int main(void) {
     int touchFailures = 0;
     TouchTarget touchTarget = TouchTarget::None;
     int touchStartSlot = -1, touchStartKnob = -1, touchStartPick = PedalView::kPickNone, touchStartPreset = PedalView::kPresetNone;
+    int touchStartKey = PedalView::kKeyNone;
+    int namingPreset = -1; // the preset the keyboard is naming
     int touchLastX = 0, touchLastY = 0;
     int touchStartX = 0, touchStartY = 0;
     bool touchMoved = false; // moved more than a wobble since it went down
@@ -376,6 +378,9 @@ int main(void) {
                     touchStartPick = PedalView::kPickNone;
                     if (view.PresetNameShown()) {
                         touchTarget = TouchTarget::None; // a preset name covers the screen: touch waits
+                    } else if (view.KeyboardOpen()) {
+                        touchTarget = TouchTarget::Keyboard;
+                        touchStartKey = view.KeyboardHitAt(x, y);
                     } else if (view.PresetsOpen()) {
                         touchTarget = TouchTarget::Presets;
                         touchStartPreset = view.PresetsHitAt(x, y);
@@ -466,10 +471,40 @@ int main(void) {
                                 currentPreset = saved;
                                 view.SetPresetName(saved, name);
                             }
-                            view.ClosePresets(board, jogSelection());
+                            if (saved >= 0 && hit == PedalView::kPresetSaveNew) {
+                                namingPreset = saved; // a new one: name it straight away
+                                view.OpenKeyboard("");
+                            } else {
+                                view.ClosePresets(board, jogSelection());
+                            }
+                        } else if (hit == PedalView::kPresetRename) {
+                            const preset_store::Preset *p = preset_store::Get(currentPreset);
+                            if (p != nullptr) {
+                                namingPreset = currentPreset;
+                                view.OpenKeyboard(p->name);
+                            }
                         } else if (hit >= 0) {
                             applyPreset(hit);
                             view.ClosePresets(board, jogSelection());
+                        }
+                    }
+                    break;
+                }
+                case TouchTarget::Keyboard: {
+                    const int key = view.KeyboardHitAt(touchLastX, touchLastY);
+                    if (key == touchStartKey) {
+                        if (key == PedalView::kKeyDone) {
+                            // An empty name keeps the one it had ("Preset n" for a new one).
+                            if (view.KeyboardText()[0] != 0 && preset_store::Rename(namingPreset, view.KeyboardText())) {
+                                if (namingPreset == currentPreset) {
+                                    view.SetPresetName(currentPreset, view.KeyboardText());
+                                }
+                            }
+                            view.CloseKeyboard(board, jogSelection());
+                        } else if (key == PedalView::kKeyCancel) {
+                            view.CloseKeyboard(board, jogSelection());
+                        } else if (key != PedalView::kKeyNone) {
+                            view.KeyboardPress(key);
                         }
                     }
                     break;

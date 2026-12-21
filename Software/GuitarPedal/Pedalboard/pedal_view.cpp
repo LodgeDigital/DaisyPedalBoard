@@ -872,6 +872,23 @@ constexpr int kPresetTileW = (kPickX1 - kPickX0 - (kPresetCols - 1) * kPickGap) 
 constexpr int kPresetTileH = (kPickY1 - kPickY0 - (kPresetRows - 1) * kPickGap) / kPresetRows;
 int PresetTileX(int i) { return kPickX0 + (i % kPresetCols) * (kPresetTileW + kPickGap); }
 int PresetTileY(int i) { return kPickY0 + (i / kPresetCols) * (kPresetTileH + kPickGap); }
+constexpr int kRenameX0 = 603, kRenameX1 = 753; // left of CANCEL
+
+// Keyboard: the name being typed along the top with CANCEL and DONE, then four rows of keys and a
+// row with SPACE and DELETE. Capitals only (names are shown in capitals anyway).
+constexpr int kKeyRows = 4;
+const char *const kKeyRowText[kKeyRows] = {"1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"};
+constexpr int kKeyW = 116, kKeyH = 56, kKeyGap = 8;
+constexpr int kKeysY0 = 78;
+int KeyRowX0(int row) {
+    const int n = (int)strlen(kKeyRowText[row]);
+    return (screen::kWidth - (n * kKeyW + (n - 1) * kKeyGap)) / 2;
+}
+int KeyRowY0(int row) { return kKeysY0 + row * (kKeyH + kKeyGap); }
+constexpr int kSpaceY0 = kKeysY0 + kKeyRows * (kKeyH + kKeyGap);
+constexpr int kSpaceX0 = 260, kSpaceX1 = 860, kDeleteX0 = 884, kDeleteX1 = 1124;
+constexpr int kKbTextY = 14;
+
 int PresetTiles() {
     const int n = preset_store::Count();
     return n < kPresetCols * kPresetRows ? n : kPresetCols * kPresetRows;
@@ -912,6 +929,8 @@ void PedalView::DrawPresets() {
     screen::TextCentered((kResetX0 + kResetX1) / 2, kPickBtnY0 + 12, "UPDATE", 1, canUpdate ? screen::kWhite : kGreyedName);
     screen::Fill(kDoneBtnX0, kPickBtnY0, kDoneBtnX1, kPickBtnY1, screen::kWhite);
     screen::TextCentered((kDoneBtnX0 + kDoneBtnX1) / 2, kPickBtnY0 + 12, "SAVE NEW", 1, screen::kBlack);
+    screen::Fill(kRenameX0, kPickBtnY0, kRenameX1, kPickBtnY1, canUpdate ? kButton : kPanel);
+    screen::TextCentered((kRenameX0 + kRenameX1) / 2, kPickBtnY0 + 12, "RENAME", 1, canUpdate ? screen::kWhite : kGreyedName);
     const int tiles = PresetTiles();
     if (tiles == 0) {
         screen::TextCentered(screen::kWidth / 2, 180, "NO PRESETS YET", 2, screen::kWhite);
@@ -940,6 +959,7 @@ void PedalView::ClosePresets(SlotBoard &board, int selected) {
         return;
     }
     m_presets.open = false;
+    m_keyboard.open = false;
     screen::CopyRect(kBoardSavePage, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
     DrawTitle(); // the preset name in the top bar may have changed
     Update(board, selected);
@@ -950,6 +970,9 @@ int PedalView::PresetsHitAt(int x, int y) const {
         return kPresetNone;
     }
     if (y <= kPickBtnY1 + 6) {
+        if (x >= kRenameX0 - 8 && x <= kRenameX1 + 8) {
+            return m_presets.current >= 0 ? kPresetRename : kPresetNone;
+        }
         if (x >= kCancelX0 - 6 && x <= kCancelX1 + 8) {
             return kPresetCancel;
         }
@@ -969,6 +992,107 @@ int PedalView::PresetsHitAt(int x, int y) const {
         }
     }
     return kPresetNone;
+}
+
+void PedalView::OpenKeyboard(const char *text) {
+    m_keyboard.open = true;
+    snprintf(m_keyboard.text, sizeof(m_keyboard.text), "%s", text);
+    for (char *p = m_keyboard.text; *p; p++) {
+        if (*p >= 'a' && *p <= 'z') {
+            *p -= 32;
+        }
+    }
+    screen::DrawToPage(1);
+    screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
+    screen::Fill(kCancelX0, kPickBtnY0, kCancelX1, kPickBtnY1, kButton);
+    screen::TextCentered((kCancelX0 + kCancelX1) / 2, kPickBtnY0 + 12, "CANCEL", 1, screen::kWhite);
+    screen::Fill(kDoneBtnX0, kPickBtnY0, kDoneBtnX1, kPickBtnY1, screen::kWhite);
+    screen::TextCentered((kDoneBtnX0 + kDoneBtnX1) / 2, kPickBtnY0 + 12, "DONE", 1, screen::kBlack);
+    for (int row = 0; row < kKeyRows; row++) {
+        const int n = (int)strlen(kKeyRowText[row]);
+        for (int k = 0; k < n; k++) {
+            const int x0 = KeyRowX0(row) + k * (kKeyW + kKeyGap), y0 = KeyRowY0(row);
+            screen::Fill(x0, y0, x0 + kKeyW - 1, y0 + kKeyH - 1, kButton);
+            const char letter[2] = {kKeyRowText[row][k], 0};
+            screen::TextLargeCentered(x0 + kKeyW / 2, y0 + (kKeyH - 32) / 2, letter, screen::kWhite);
+        }
+    }
+    screen::Fill(kSpaceX0, kSpaceY0, kSpaceX1, kSpaceY0 + kKeyH - 1, kButton);
+    screen::TextCentered((kSpaceX0 + kSpaceX1) / 2, kSpaceY0 + 19, "SPACE", 1, screen::kWhite);
+    screen::Fill(kDeleteX0, kSpaceY0, kDeleteX1, kSpaceY0 + kKeyH - 1, kButton);
+    screen::TextCentered((kDeleteX0 + kDeleteX1) / 2, kSpaceY0 + 19, "DELETE", 1, screen::kWhite);
+    screen::DrawToPage(0);
+    screen::CopyRect(1, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+    DrawKeyboardText();
+}
+
+void PedalView::DrawKeyboardText() {
+    // The name so far, with a cursor bar, left of the buttons.
+    screen::Fill(0, 0, kCancelX0 - 10, kPickBtnY1 + 10, screen::kBlack);
+    char shown[32];
+    snprintf(shown, sizeof(shown), "%s_", m_keyboard.text);
+    screen::Text(kMargin, kKbTextY, shown, 2, m_keyboard.text[0] != 0 ? screen::kWhite : screen::kGrey);
+}
+
+int PedalView::KeyboardHitAt(int x, int y) const {
+    if (!m_keyboard.open) {
+        return kKeyNone;
+    }
+    if (y <= kPickBtnY1 + 6) {
+        if (x >= kCancelX0 - 6 && x <= kCancelX1 + 8) {
+            return kKeyCancel;
+        }
+        if (x >= kDoneBtnX0 - 6) {
+            return kKeyDone;
+        }
+        return kKeyNone;
+    }
+    for (int row = 0; row < kKeyRows; row++) {
+        const int y0 = KeyRowY0(row);
+        if (y < y0 - kKeyGap / 2 || y >= y0 + kKeyH + kKeyGap / 2) {
+            continue;
+        }
+        const int n = (int)strlen(kKeyRowText[row]);
+        for (int k = 0; k < n; k++) {
+            const int x0 = KeyRowX0(row) + k * (kKeyW + kKeyGap);
+            if (x >= x0 - kKeyGap / 2 && x < x0 + kKeyW + kKeyGap / 2) {
+                return kKeyRowText[row][k];
+            }
+        }
+        return kKeyNone;
+    }
+    if (y >= kSpaceY0 - kKeyGap / 2) {
+        if (x >= kSpaceX0 && x <= kSpaceX1) {
+            return ' ';
+        }
+        if (x >= kDeleteX0 && x <= kDeleteX1) {
+            return kKeyDelete;
+        }
+    }
+    return kKeyNone;
+}
+
+void PedalView::KeyboardPress(int key) {
+    const int n = (int)strlen(m_keyboard.text);
+    if (key == kKeyDelete) {
+        if (n > 0) {
+            m_keyboard.text[n - 1] = 0;
+        }
+    } else if (key >= ' ' && key <= 'Z' && n < preset_store::kNameLength) {
+        if (key == ' ' && n == 0) {
+            return; // no leading spaces
+        }
+        m_keyboard.text[n] = (char)key;
+        m_keyboard.text[n + 1] = 0;
+    } else {
+        return;
+    }
+    DrawKeyboardText();
+}
+
+void PedalView::CloseKeyboard(SlotBoard &board, int selected) {
+    m_keyboard.open = false;
+    ClosePresets(board, selected);
 }
 
 void PedalView::ShowPresetName(int index, int count, const char *name) {

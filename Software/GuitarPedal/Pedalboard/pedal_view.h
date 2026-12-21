@@ -87,6 +87,25 @@ class PedalView {
     void ClosePresets(SlotBoard &board, int selected);
     /** What a point hits: kPresetCancel, kPresetUpdate, kPresetSaveNew, a preset index, or kPresetNone. */
     int PresetsHitAt(int x, int y) const;
+    static constexpr int kPresetRename = -5; // rename the preset last loaded
+
+    // ---- Keyboard (naming a preset; covers the presets page) ----
+
+    static constexpr int kKeyNone = 0;
+    static constexpr int kKeyDone = 1;
+    static constexpr int kKeyCancel = 2;
+    static constexpr int kKeyDelete = 8;
+    /** Open the keyboard with `text` already typed. */
+    void OpenKeyboard(const char *text);
+    bool KeyboardOpen() const { return m_keyboard.open; }
+    /** What a point hits: a letter, digit or ' ' (its character), kKeyDelete, kKeyDone, kKeyCancel or kKeyNone. */
+    int KeyboardHitAt(int x, int y) const;
+    /** A key press: add the character, or delete the last one. */
+    void KeyboardPress(int key);
+    const char *KeyboardText() const { return m_keyboard.text; }
+    /** Close the keyboard and the presets page under it, back to the board. */
+    void CloseKeyboard(SlotBoard &board, int selected);
+
     /** The preset now loaded, shown in the top bar (index -1: none). */
     void SetPresetName(int index, const char *name);
     /** Full-screen preset name while the preset switch is being tapped (index -1: just the text). */
@@ -168,6 +187,12 @@ class PedalView {
         int current = -1;
     };
     Presets m_presets;
+    struct Keyboard {
+        bool open = false;
+        char text[24] = "";
+    };
+    void DrawKeyboardText();
+    Keyboard m_keyboard;
     bool m_overlay = false; // a preset name covers the screen
     char m_presetName[32] = "";
     int m_cpuShown = -1;

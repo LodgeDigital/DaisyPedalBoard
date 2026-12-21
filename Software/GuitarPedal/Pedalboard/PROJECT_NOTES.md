@@ -263,8 +263,10 @@ presets in QSPI from 0x7C0000 (one 4 KB sector each: magic, format 1, name, effe
 params per pedal). PRESETS button in the top bar opens a 4 x 4 page: tap a preset to load it, SAVE NEW (named "Preset n"
 until the keyboard exists), UPDATE (save over the one last loaded), CANCEL. The loaded preset's number and name show in the top
 bar. Preset switch on D0 (pin 1, to ground): tap = next (wraps), hold 1 s = back one, name full screen, sound changes 1 s after
-the last step (SlotBoard::RequestPreset applies the on/off states). Still to do: naming keyboard, delete, more than 16 on the
-page, tuner on a 4 s hold, set lists.
+the last step (SlotBoard::RequestPreset applies the on/off states). Then (Anthony): the stepping name fills the screen
+(large font up to 5x), and the preset name replaces "MULTI BORKER 5000" in the top bar. Naming (presets_v3.bin): SAVE NEW
+opens an on-screen keyboard (capitals, digits, space, delete; empty DONE keeps "Preset n"); RENAME renames the loaded one.
+Still to do: delete, more than 16 on the page, tuner on a 4 s hold, set lists.
 
 **Other decisions.** No touchscreen lock while playing (he has to crouch to reach it). Delay and reverb tails ring out when switched off:
 SlotBoard must keep processing a switched-off delay or reverb with its input muted until the tail dies (today it cuts the tail).

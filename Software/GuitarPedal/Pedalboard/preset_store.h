@@ -40,6 +40,9 @@ const Preset *Get(int index);
 /** Save the board as preset `index` (Count() adds a new one). Returns the index, or -1 if full. */
 int Save(int index, const SlotBoard &board, const char *name);
 
+/** Give preset `index` a new name, keeping everything else. False if there is no such preset. */
+bool Rename(int index, const char *name);
+
 /** The pedals of a preset (nullptr where a slot is empty or the effect no longer exists). */
 void Lineup(const Preset &preset, BaseEffectModule *out[SlotBoard::kSlotCount]);
 

@@ -26,6 +26,14 @@ const Preset *At(int index) {
     return p->magic == kMagic && p->format >= 1 && p->format <= kFormat ? p : nullptr;
 }
 
+// Put s_buffer in preset slot `index`.
+void Write(int index) {
+    const uint32_t address = kBase + (uint32_t)index * kSector;
+    s_flash->Erase(address, address + kSector);
+    s_flash->Write(address, sizeof(s_buffer), (uint8_t *)&s_buffer);
+    SCB_InvalidateDCache_by_Addr((uint32_t *)s_flash->GetData(address), kSector);
+}
+
 } // namespace
 
 void Init(daisy::QSPIHandle *flash) { s_flash = flash; }
@@ -64,11 +72,19 @@ int Save(int index, const SlotBoard &board, const char *name) {
             s_buffer.raw[i][k] = effect->GetParameterRaw(k);
         }
     }
-    const uint32_t address = kBase + (uint32_t)index * kSector;
-    s_flash->Erase(address, address + kSector);
-    s_flash->Write(address, sizeof(s_buffer), (uint8_t *)&s_buffer);
-    SCB_InvalidateDCache_by_Addr((uint32_t *)s_flash->GetData(address), kSector);
+    Write(index);
     return index;
+}
+
+bool Rename(int index, const char *name) {
+    const Preset *old = Get(index);
+    if (old == nullptr) {
+        return false;
+    }
+    memcpy(&s_buffer, old, sizeof(s_buffer)); // copy out first: the erase wipes what `old` points at
+    snprintf(s_buffer.name, sizeof(s_buffer.name), "%s", name);
+    Write(index);
+    return true;
 }
 
 void Lineup(const Preset &preset, BaseEffectModule *out[SlotBoard::kSlotCount]) {
