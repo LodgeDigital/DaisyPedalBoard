@@ -178,6 +178,40 @@ kept in the Seed's spare QSPI flash, copied into the controller's spare memory a
 controller's own block copy in milliseconds. Knobs are small pre-drawn pictures at about 32 angles. Off pedals: a darker copy or the
 controller's blend mode (try on the bench). Almost no Seed RAM used. Not yet tested on the hardware.
 
+## PCB: power (decided 2026-12-21, design not started)
+
+The pedal is USB powered, and the Seed cannot power the screen from its pins (found on the bench: the screen needs its own 5 V feed).
+So the PCB takes 5 V in once and splits it, and the Seed is just one load on it.
+
+Power budget at 5 V (worst case):
+- Screen module: up to **630 mA** (datasheet IDD at 5 V, backlight included; module set for 5 V, J29 open). Dimming the backlight with pin 14 lowers it.
+- Seed: roughly 100 to 200 mA (estimate, not in the datasheet; measure it).
+- Five LEDs about 4 mA each, op-amp and jog wheel negligible.
+- **Total about 0.8 A.** That is over the 500 mA a plain USB port promises, so the pedal needs a **USB-C socket with 5.1 kohm pull-downs on CC1 and CC2**
+  and a charger rated **5 V, 2 A or more**. A laptop port is not enough (and caused the whine earlier).
+
+Plan for the PCB:
+- USB-C power-only socket, then a resettable fuse (about 1.5 A hold), a 5 V TVS diode, and bulk capacitance.
+- **Screen branch:** 5 V straight to screen VDD (header pins 3 and 4), with a ferrite bead and 220 to 470 uF near the header. Wide tracks.
+  Optional high-side load switch on this branch driven by a spare Seed pin (D4 is free), so the firmware powers the screen up after the Seed is running.
+  That also matches the bench finding that the screen must have power before the Seed initialises it.
+- **Seed branch:** 5 V to VIN (pin 39) through the datasheet filter (3.3 ohm 1/4 W or 1 mH, with 100 uF either side; drop is small at Seed current,
+  VIN minimum is 4 V). AGND (pin 20) tied to DGND (pin 40) at one point.
+- Ground: star the returns so the screen's current does not flow through the audio input ground. Keep screen power tracks away from the input buffer.
+- The Seed's own USB stays usable for flashing and serial; its input is reverse protected and can be plugged in while VIN is powered.
+- Firmware: until the load switch exists, wait (or retry) a few hundred ms before initialising the screen, since both power up together.
+- Still to do: measure the real current of the Seed and of the screen at full and dimmed backlight.
+
+Flashing with the PCB power scheme:
+- Flashing and the serial monitor only work through the **Seed's own USB-C socket** (the chip's USB FS pins, which are not on the header).
+  So the planned **panel extension from the Seed's USB stays**, but as a data/flashing port, not the pedal's power input.
+- Case therefore has two USB-C sockets: **POWER** (to the PCB, charger only) and **FLASH/DATA** (extension to the Seed).
+- Plugging the laptop into FLASH while POWER is in is fine: the Seed's USB input is reverse protected alongside VIN. Expect the laptop ground-loop
+  whine while it is connected; unplug it to play.
+- Flashing with only the laptop connected also works (the Seed runs from laptop USB), but the screen stays dark, since it is fed from POWER.
+- Alternative if one socket is wanted later: a single USB-C on the PCB, with power to the split above and D+/D- passed to the Seed's socket by a short
+  internal USB lead. More parts, one hole; decide when the PCB is drawn.
+
 ## Open questions (decide once the screen is here and the UI is being coded)
 
 - Should the jog wheel also reorder pedals, as well as the touchscreen, so both work?
