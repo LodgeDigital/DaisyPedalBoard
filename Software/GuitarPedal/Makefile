@@ -47,7 +47,7 @@ $(CMSIS_DSP_DIR)/Source/BasicMathFunctions/arm_scale_f32.c
 C_DEFS += -DARM_MATH_LOOPUNROLL
 
 ifeq ($(PEDALBOARD),1)
-CPP_SOURCES = Pedalboard/pedalboard_main.cpp Pedalboard/slot_board.cpp Pedalboard/screen.cpp Pedalboard/pedal_view.cpp Pedalboard/effect_menu.cpp $(wildcard Util/*.cpp) $(wildcard Hardware-Modules/*.cpp)
+CPP_SOURCES = Pedalboard/pedalboard_main.cpp Pedalboard/slot_board.cpp Pedalboard/screen.cpp Pedalboard/pedal_view.cpp Pedalboard/pedal_art.cpp Pedalboard/effect_menu.cpp $(wildcard Util/*.cpp) $(wildcard Hardware-Modules/*.cpp)
 else
 CPP_SOURCES = guitar_pedal.cpp guitar_pedal_storage.cpp $(wildcard UI/*.cpp) $(wildcard Util/*.cpp) \
 $(wildcard Hardware-Modules/*.cpp)

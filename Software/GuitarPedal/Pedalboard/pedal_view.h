@@ -1,12 +1,13 @@
 #pragma once
 #include "slot_board.h"
+#include <stdint.h>
 
 namespace bkshepherd {
 
 // Board view: the five slots drawn as compact pedals in footswitch order (coloured body, red LED,
 // up to four knobs, black name band, grooved footplate), plus a slider bar across the top for
-// adjusting one knob. Drawn with the screen controller's rectangle and circle engine for now; the
-// shaded picture version comes later (see PROJECT_NOTES.md "Touchscreen UI plan"). Main loop only.
+// adjusting one knob. Each pedal is a shaded picture drawn on the Seed (pedal_art) and kept in the
+// screen controller's memory; the flat drawing stays as a fallback. Main loop only.
 class PedalView {
   public:
     static constexpr int kKnobsPerCard = 4;
@@ -45,6 +46,16 @@ class PedalView {
     bool PreparePickerStep();
     /** Forget the drawn picker (after the screen was re-initialised). */
     void ForgetPicker() { m_pickerPrepared = 0; }
+
+    // ---- Pedal pictures ----
+
+    /** Draw one more pedal's picture into the screen's spare memory (about a second). Call while
+        idle; false once every pedal is there. Pedals on the board are drawn when first shown. */
+    bool PrepareArtStep();
+    /** Forget the stored pictures (after the screen was re-initialised). */
+    void ForgetArt();
+    /** How long the last picture took to draw on the Seed and to send to the screen. */
+    void ArtTimes(uint32_t *drawMs, uint32_t *sendMs) const;
     /** What a point hits: kPickCancel, kPickReset, kPickDone, a menu index, or kPickNone. */
     int PickerHitAt(int x, int y) const;
 
@@ -109,6 +120,7 @@ class PedalView {
     void DrawCard(int position, BaseEffectModule *effect, bool enabled, bool selected, int ringKnob);
     void DrawCardFace(int position, BaseEffectModule *effect, bool enabled, int ringKnob, int x0, int x1, int cx, const void *look,
                       uint16_t ink);
+    bool DrawArtCard(int position, BaseEffectModule *effect, bool enabled, int ringKnob);
     void DrawKnob(int position, BaseEffectModule *effect, bool enabled, int knob, bool ring, float value);
     void DrawSliderBar();
     void DrawSliderValue();

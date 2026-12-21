@@ -23,10 +23,16 @@ void BeginOffscreen();
 void EndOffscreen(int x0, int y0, int x1, int y1);
 
 /** Pages of the controller's picture memory, each a whole screen: 0 is shown, 1 is the off-screen
-    page above, 2.. are free for pictures kept for later (pre-drawn menus, a saved board). */
-static const int kPages = 8;
+    page above, 2.. are free for pictures kept for later (pre-drawn menus, a saved board, pedals). */
+static const int kPages = 16;
 /** Send drawing to a page (0 = straight to the screen) until the next call. */
 void DrawToPage(int page);
+/** SPI clock divider for the screen link: 64 (default, proven), 32, 16, 8, 4 or 2. Bench testing only. */
+void SetLinkDivider(int divider);
+/** Read one pixel back from a page (for checking uploads). */
+uint16_t ReadPixel(int page, int x, int y);
+/** Upload a w x h picture (RGB565, row by row, landscape) to (x0, y0) on the current drawing page. */
+void WritePixels(int x0, int y0, int w, int h, const uint16_t* pixels);
 /** Copy a rectangle (inclusive corners) from one page to (dx, dy) on another, on the controller. */
 void CopyRect(int srcPage, int x0, int y0, int x1, int y1, int dstPage, int dx, int dy);
 

@@ -1,11 +1,14 @@
 #include "pedal_view.h"
 #include "screen.h"
 #include "effect_menu.h"
+#include "pedal_art.h"
+#include "daisy_seed.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 namespace bkshepherd {
+
 
 namespace {
 
@@ -134,6 +137,88 @@ void KnobLabel(char *dst, size_t size, const char *name) {
     snprintf(dst, size < 7 ? size : 7, "%s", name);
 }
 
+float Clamp01(float v);
+
+// ---- Pedal pictures (pedal_art) ----
+// Each effect's picture is drawn once on the Seed, sent to the screen controller's spare memory
+// and kept there: five pictures side by side per page, pages 5..9. Showing a pedal is then an
+// on-chip copy. Only knob pointers, the lit LED and the slot number are drawn live on top.
+constexpr int kArtFirstPage = 5;
+constexpr int kArtPerPage = 5;
+constexpr int kArtPitch = 240;  // picture spacing across a page
+constexpr int kArtMax = kArtPerPage * 5;
+constexpr uint16_t kPointer = Rgb(245, 245, 245);
+constexpr uint16_t kSlotNumber = Rgb(30, 30, 34);
+static uint16_t DSY_SDRAM_BSS s_artPixels[pedal_art::kW * pedal_art::kH];
+static float DSY_SDRAM_BSS s_artScratch[pedal_art::kScratchFloats];
+static bool s_artReady[kArtMax];
+static bool s_artMissing[kArtMax]; // no artwork for this effect: drawn the old flat way
+static uint32_t s_artDrawMs = 0, s_artSendMs = 0;
+
+int ArtPage(int index) { return kArtFirstPage + index / kArtPerPage; }
+int ArtX(int index) { return (index % kArtPerPage) * kArtPitch; }
+
+// Menu index of an effect whose picture is on the screen controller, or -1.
+int ArtSlot(BaseEffectModule *effect) {
+    const int index = effect_menu::IndexOf(effect);
+    return index >= 0 && index < kArtMax && s_artReady[index] ? index : -1;
+}
+
+// Draw and send one effect's picture if it isn't there yet (about a second; blocks the main loop
+// but never the audio). Leaves the screen drawing on page 0.
+bool EnsureArt(BaseEffectModule *effect) {
+    const int index = effect_menu::IndexOf(effect);
+    if (index < 0 || index >= kArtMax || s_artMissing[index]) {
+        return false;
+    }
+    if (s_artReady[index]) {
+        return true;
+    }
+    const int count = KnobCount(effect);
+    char labels[PedalView::kKnobsPerCard][8];
+    const char *labelPtrs[PedalView::kKnobsPerCard];
+    for (int k = 0; k < count; k++) {
+        KnobLabel(labels[k], sizeof(labels[k]), effect->GetParameterName(k));
+        labelPtrs[k] = labels[k];
+    }
+    const uint32_t t0 = daisy::System::GetNow();
+    if (!pedal_art::Card(effect->GetName(), count, labelPtrs, s_artPixels, s_artScratch)) {
+        s_artMissing[index] = true;
+        return false;
+    }
+    const uint32_t t1 = daisy::System::GetNow();
+    screen::DrawToPage(ArtPage(index));
+    screen::WritePixels(ArtX(index), 0, pedal_art::kW, pedal_art::kH, s_artPixels);
+    screen::DrawToPage(0);
+    s_artDrawMs = t1 - t0;
+    s_artSendMs = daisy::System::GetNow() - t1;
+    s_artReady[index] = true;
+    // Bench timing, small under the first pedal (for tuning; goes once the speeds are settled).
+    char text[48];
+    snprintf(text, sizeof(text), "%s: draw %lu ms, send %lu ms   ", effect->GetName(), (unsigned long)s_artDrawMs,
+             (unsigned long)s_artSendMs);
+    screen::Fill(kMargin, kBottom + 8, kMargin + 48 * 7, kBottom + 8 + 12, screen::kBlack);
+    screen::Text(kMargin, kBottom + 8, text, 1, screen::kGrey, true);
+    return true;
+}
+
+// Pointer (a short white bar from near the centre to near the rim, 7 o'clock to 5 o'clock as on
+// a real pot) and, for the knob being adjusted, a white ring. Drawn as small dots.
+void DrawArtKnobTop(int x, int y, bool ring, float value) {
+    const float angle = (-135.0f + 270.0f * Clamp01(value)) * 3.14159265f / 180.0f;
+    const float sx = sinf(angle), sy = -cosf(angle);
+    for (int t = 4; t <= 14; t += 2) {
+        screen::FillCircle(x + (int)lroundf(sx * t), y + (int)lroundf(sy * t), 2, kPointer);
+    }
+    if (ring) {
+        for (int i = 0; i < 48; i++) {
+            const float a = i * (6.2831853f / 48);
+            screen::FillCircle(x + (int)lroundf(sinf(a) * (pedal_art::kKnobR + 3)),
+                               y + (int)lroundf(cosf(a) * (pedal_art::kKnobR + 3)), 2, screen::kWhite);
+        }
+    }
+}
+
 void ValueText(char *dst, size_t size, BaseEffectModule *effect, int param, float value) {
     switch (effect->GetParameterType(param)) {
     case ParameterValueType::Bool:
@@ -217,6 +302,16 @@ void PedalView::DrawTitle() {
 }
 
 void PedalView::DrawKnob(int position, BaseEffectModule *effect, bool enabled, int knob, bool ring, float value) {
+    if (ArtSlot(effect) >= 0) {
+        // Put the plain knob back from the stored picture, then the pointer (and ring) on top.
+        const int count = KnobCount(effect);
+        const int kx = SlotX(position) + pedal_art::KnobX(knob, count), r = pedal_art::kKnobR + 6;
+        const int src = ArtSlot(effect);
+        const int sx = ArtX(src) + pedal_art::KnobX(knob, count);
+        screen::CopyRect(ArtPage(src), sx - r, pedal_art::kKnobY - r, sx + r, pedal_art::kKnobY + r, 0, kx - r, kKnobY - r);
+        DrawArtKnobTop(kx, kKnobY, ring, value);
+        return;
+    }
     const int count = KnobCount(effect);
     const int x = KnobX(position, knob, count);
     const Look &look = LookFor(effect);
@@ -239,6 +334,7 @@ void PedalView::DrawCard(int position, BaseEffectModule *effect, bool enabled, b
     const uint16_t body = look.color;
     const uint16_t ink = look.darkText ? screen::kBlack : screen::kWhite;
 
+    EnsureArt(effect); // first time this pedal is shown: draw its picture
     // Drawn off-screen and copied over in one go, so the change appears at once.
     screen::BeginOffscreen();
     screen::Fill(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, screen::kBlack);
@@ -246,12 +342,62 @@ void PedalView::DrawCard(int position, BaseEffectModule *effect, bool enabled, b
     if (selected) {
         screen::Frame(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, 4, screen::kWhite);
     }
+    if (DrawArtCard(position, effect, enabled, ringKnob)) {
+        screen::EndOffscreen(x0 - 6, kTop - 6, x1 + 6, kBottom + 6);
+        return;
+    }
     // An empty slot is left as bare board: nothing drawn (Anthony, 2026-12-21).
     if (effect != nullptr) {
         screen::Fill(x0, kTop, x1, kBottom, body);
         DrawCardFace(position, effect, enabled, ringKnob, x0, x1, cx, &look, ink);
     }
     screen::EndOffscreen(x0 - 6, kTop - 6, x1 + 6, kBottom + 6);
+}
+
+bool PedalView::DrawArtCard(int position, BaseEffectModule *effect, bool enabled, int ringKnob) {
+    const int index = ArtSlot(effect);
+    if (index < 0) {
+        return false;
+    }
+    const int x0 = SlotX(position), cx = x0 + kSlotW / 2;
+    // The stored picture onto the off-screen page, then the live parts on top.
+    screen::CopyRect(ArtPage(index), ArtX(index), 0, ArtX(index) + pedal_art::kW - 1, pedal_art::kH - 1, 1, x0, kTop);
+    screen::DrawToPage(1);
+    if (enabled) { // lit LED inside the picture's chrome ring, as bright as the screen goes
+        screen::FillCircle(cx, kLedY, 8, kLedOn);
+        screen::FillCircle(cx - 1, kLedY - 1, 4, kLedHot);
+    }
+    const int count = KnobCount(effect);
+    for (int k = 0; k < count; k++) {
+        const float value = ParameterMagnitude(effect, k);
+        DrawArtKnobTop(x0 + pedal_art::KnobX(k, count), kKnobY, k == ringKnob, value);
+        m_drawn[position].knobValue[k] = value;
+    }
+    char number[12];
+    snprintf(number, sizeof(number), "%d", position + 1);
+    screen::TextCentered(cx, kTop + 275 - 6, number, 1, kSlotNumber, true);
+    return true;
+}
+
+bool PedalView::PrepareArtStep() {
+    for (int i = 0; i < effect_menu::Count() && i < kArtMax; i++) {
+        if (!s_artReady[i] && !s_artMissing[i]) {
+            EnsureArt(effect_menu::Get(i));
+            return true;
+        }
+    }
+    return false;
+}
+
+void PedalView::ForgetArt() {
+    for (int i = 0; i < kArtMax; i++) {
+        s_artReady[i] = false;
+    }
+}
+
+void PedalView::ArtTimes(uint32_t *drawMs, uint32_t *sendMs) const {
+    *drawMs = s_artDrawMs;
+    *sendMs = s_artSendMs;
 }
 
 void PedalView::DrawCardFace(int position, BaseEffectModule *effect, bool enabled, int ringKnob, int x0, int x1, int cx,

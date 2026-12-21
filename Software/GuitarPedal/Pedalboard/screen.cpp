@@ -52,6 +52,8 @@ static void InitPins()
 //                                          status   = 0x40, (value clocked back)
 static SpiHandle lt;
 
+static SpiHandle::Config::BaudPrescaler s_prescaler = LT_SPI_PRESCALER;
+
 static void LtInitSpi()
 {
     SpiHandle::Config c;
@@ -62,7 +64,7 @@ static void LtInitSpi()
     c.clock_polarity = SpiHandle::Config::ClockPolarity::HIGH;
     c.clock_phase    = SpiHandle::Config::ClockPhase::TWO_EDGE;
     c.nss            = SpiHandle::Config::NSS::SOFT; // CS is driven by hand on D7
-    c.baud_prescaler = LT_SPI_PRESCALER;
+    c.baud_prescaler = s_prescaler;
     c.pin_config.sclk = D8;
     c.pin_config.miso = D9;
     c.pin_config.mosi = D10;
@@ -595,6 +597,83 @@ void CopyRect(int srcPage, int x0, int y0, int x1, int y1, int dstPage, int dx, 
     while(RegRead(0x90) & 0x10)
         if(System::GetNow() - t0 > 100)
             break;
+}
+
+// SPI clock divider for the link (64 = the bench-proven default; smaller = faster).
+void SetLinkDivider(int divider)
+{
+    using P = SpiHandle::Config::BaudPrescaler;
+    switch(divider)
+    {
+        case 2: s_prescaler = P::PS_2; break;
+        case 4: s_prescaler = P::PS_4; break;
+        case 8: s_prescaler = P::PS_8; break;
+        case 16: s_prescaler = P::PS_16; break;
+        case 32: s_prescaler = P::PS_32; break;
+        default: s_prescaler = P::PS_64; break;
+    }
+    LtInitSpi();
+}
+
+uint16_t ReadPixel(int page, int x, int y)
+{
+    if(!s_ready || x < 0 || y < 0 || x >= LAND_W || y >= LAND_H)
+        return 0;
+    uint16_t px, py;
+    ToPortrait(x, y, px, py);
+    SetCanvas(PageAddress(page));
+    Reg16(0x5F, px);
+    Reg16(0x61, py);
+    LcdCmd(0x04);
+    (void)LcdDataRead(); // the first read after setting the cursor is a dummy
+    const uint8_t lo = LcdDataRead();
+    const uint8_t hi = LcdDataRead();
+    SetCanvas(0);
+    return (uint16_t)(lo | (hi << 8));
+}
+
+// Picture upload: the host writes pixels through the memory data port (reg 0x04) into the
+// active window, which the controller fills in portrait raster order. The picture is landscape,
+// so it is walked in the order that lands each pixel in the right place (LANDSCAPE_ROTATION 2:
+// portrait x = landscape y, portrait y = 1279 - landscape x). One byte per SPI exchange, low byte
+// first, as the RA8876/LT7683 serial interface expects. A 236 x 297 pedal takes about 0.6 s.
+void WritePixels(int x0, int y0, int w, int h, const uint16_t* pixels)
+{
+    if(!s_ready || w <= 0 || h <= 0 || x0 < 0 || y0 < 0 || x0 + w > LAND_W || y0 + h > LAND_H)
+        return;
+    static_assert(LANDSCAPE_ROTATION == 2, "WritePixels walks the picture for rotation 2 only");
+    const uint16_t px0 = y0, py0 = PORTRAIT_H - (x0 + w);
+    Reg16(0x56, px0); // active window: where the pixels go, in portrait coordinates
+    Reg16(0x58, py0);
+    Reg16(0x5A, h);
+    Reg16(0x5C, w);
+    Reg16(0x5F, px0); // write cursor at the window's top-left
+    Reg16(0x61, py0);
+    LcdCmd(0x04);
+    // The pixel data goes at a quarter of the SPI clock's input instead of a 64th: every speed up to
+    // /2 sent pictures without a single wrong pixel on the breadboard (2026-12-21); /4 leaves margin.
+    // Register traffic and reads stay at the proven /64.
+    const SpiHandle::Config::BaudPrescaler normal = s_prescaler;
+    s_prescaler = SpiHandle::Config::BaudPrescaler::PS_4;
+    LtInitSpi();
+    for(int row = 0; row < w; row++) // portrait rows run from the picture's right edge to its left
+    {
+        const int lx = w - 1 - row;
+        for(int ly = 0; ly < h; ly++)
+        {
+            const uint16_t c = pixels[ly * w + lx];
+            LcdData((uint8_t)c);
+            LcdData((uint8_t)(c >> 8));
+        }
+    }
+    s_prescaler = normal;
+    LtInitSpi();
+    WaitStatusSet(0x40, 100); // memory write FIFO empty: everything has landed
+    // Active window back to the whole page: the drawing engine clips to it.
+    Reg16(0x56, 0);
+    Reg16(0x58, 0);
+    Reg16(0x5A, PORTRAIT_W);
+    Reg16(0x5C, PORTRAIT_H);
 }
 
 void EndOffscreen(int x0, int y0, int x1, int y1)

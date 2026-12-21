@@ -277,6 +277,7 @@ int main(void) {
             if (screen::Init()) {
                 hardware.seed.PrintLine("screen ready");
                 view.ForgetPicker();
+                view.ForgetArt();
                 view.DrawAll(board, jogSelection(), cpuLoad.GetAvgCpuLoad());
                 hardware.seed.PrintLine(screen::TouchStart() ? "touch ready" : "touch not answering");
             } else {
@@ -450,8 +451,11 @@ int main(void) {
         if (screen::Ready()) {
             view.Update(board, jogSelection());
             // While nothing is being touched, draw the picker ahead of time, one piece per pass.
-            if (!fingerDown && !view.PickerOpen()) {
-                view.PreparePickerStep();
+            // Then the other pedals' pictures, one at a time (about a second each, so only after two
+            // seconds with no finger on the screen; the audio is never held up).
+            if (!fingerDown && !view.PickerOpen() && !view.PreparePickerStep() && !view.SliderOpen() &&
+                now - lastTouchReport >= 2000) {
+                view.PrepareArtStep();
             }
         }
         if (now - lastCpu >= 500) {
