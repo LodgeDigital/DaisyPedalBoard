@@ -133,6 +133,16 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   Anthony 2026-12-21: CLEAR tile replaced by a RESET button between CANCEL and DONE (drops every choice). Fewer than five
   are spread with gaps: 1 -> slot 3, 2 -> slots 2 and 4 (he said "2 and 3"; 2 and 4 used as the symmetric reading, to confirm),
   3 -> 1, 3, 5; 4 -> 1, 2, 4, 5. Empty slots are drawn as bare board (nothing). Bin: pedalboard_choose5_v2.bin.
+- No dimming (Anthony 2026-12-21): off pedals look the same as on ones, like real pedals; only the on-screen LED and the
+  footswitch LED show on/off. Bin: pedalboard_no_dim.bin.
+- Shaded pedal artwork (Anthony 2026-12-21, APPROVED v2 look): tools/make_pedal_art.py renders the cards (painted body with
+  sheen and bevel, black name plate set into the body with rivets, domed LED, knurled knobs, metal footplate with rubber pad).
+  Mockups in /mnt/project-files/artwork/. Not in the firmware yet (plan: bodies in QSPI, copied to screen pages at boot).
+  LED made as bright as possible (glow, full red dome, white-hot centre); knob labels now a 9 x 18 font (FONT_LABEL), max
+  6 characters with a short-name table. Bin: pedalboard_labels.bin.
+  Realistic pass APPROVED by Anthony 2026-12-21 22:14 ("perfect", no other image AI needed): make_pedal_art.py now models
+  each part as a height map with colour and shine, lit from the top left (diffuse + gloss, ambient occlusion, cast shadows).
+  Mockup: /mnt/project-files/artwork/board_mockup_v4_realistic.png.
 
 ## Input buffer as built (breadboard)
 

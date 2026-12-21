@@ -1,0 +1,207 @@
+"""Shaded compact-pedal artwork for the pedal screen.
+
+Usage: python3 make_pedal_art.py OUT_DIR
+Writes board_mockup.png (five pedals as the board shows them) and one PNG per pedal.
+
+How it is drawn: every part (painted body, recessed name plate, metal footplate, rubber pad,
+screws, knobs) is described as a height map plus a surface colour and shine. The height map gives
+surface normals, which are lit by one light from the top left (diffuse plus a glossy highlight),
+with soft ambient occlusion in the corners and cast shadows under raised parts. Text is printed on
+afterwards. Rendered 3x larger and scaled down for smooth edges.
+
+Layout matches pedal_view.cpp: card 236 x 297, LED at y 20, knobs at y 62 (r 22), labels at y 99,
+name plate y 117-171, footplate y 180-288 (relative to the card's top-left).
+Generic compact-pedal styling of our own: no brand names or logos.
+"""
+import os
+import sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+from scipy import ndimage
+
+S = 3  # supersampling
+W, H = 236, 297
+MONO = "/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf"
+SANS = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+LIGHT = np.array([-0.45, -0.65, 0.62])
+LIGHT = LIGHT / np.linalg.norm(LIGHT)
+
+
+def rrect_mask(x0, y0, x1, y1, r):
+    m = Image.new("L", (W * S, H * S), 0)
+    ImageDraw.Draw(m).rounded_rectangle((x0 * S, y0 * S, x1 * S, y1 * S), radius=r * S, fill=255)
+    return np.asarray(m) > 127
+
+
+def ellipse_mask(cx, cy, r):
+    m = Image.new("L", (W * S, H * S), 0)
+    ImageDraw.Draw(m).ellipse(((cx - r) * S, (cy - r) * S, (cx + r) * S, (cy + r) * S), fill=255)
+    return np.asarray(m) > 127
+
+
+def bevel(mask, width):
+    """0 at the edge of the mask rising smoothly to 1 at `width` pixels (unscaled) inside."""
+    d = ndimage.distance_transform_edt(mask) / (width * S)
+    t = np.clip(d, 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+class Surface:
+    def __init__(self):
+        self.h = np.zeros((H * S, W * S))
+        self.albedo = np.zeros((H * S, W * S, 3))
+        self.spec = np.zeros((H * S, W * S))
+        self.shine = np.full((H * S, W * S), 30.0)
+
+    def paint(self, mask, color, spec, shine):
+        c = np.array(color, dtype=float) / 255.0
+        self.albedo[mask] = c if np.ndim(color) == 1 else color[mask]
+        self.spec[mask] = spec
+        self.shine[mask] = shine
+
+    def shadow(self, mask, dx, dy, blur, strength):
+        """Soft shadow cast by a raised part onto what is around it."""
+        m = ndimage.shift(mask.astype(float), (dy * S, dx * S), order=0)
+        m = ndimage.gaussian_filter(m, blur * S)
+        self.albedo *= (1 - strength * m * (~mask))[:, :, None]
+
+    def render(self):
+        gy, gx = np.gradient(self.h)
+        n = np.dstack((-gx, -gy, np.ones_like(self.h)))
+        n /= np.linalg.norm(n, axis=2, keepdims=True)
+        diff = np.clip(n @ LIGHT, 0, 1)
+        half = LIGHT + np.array([0, 0, 1.0])
+        half /= np.linalg.norm(half)
+        spec = np.clip(n @ half, 0, 1) ** self.shine * self.spec
+        # Ambient occlusion: darker where the surface sits below its surroundings.
+        ao = np.clip(1 - (ndimage.gaussian_filter(self.h, 6 * S) - self.h) * 0.06 / S, 0.55, 1)
+        rgb = self.albedo * (0.45 + 0.9 * diff)[:, :, None] * ao[:, :, None] + spec[:, :, None]
+        return Image.fromarray((np.clip(rgb, 0, 1) * 255).astype(np.uint8), "RGB")
+
+
+def body_surface(color, knobs):
+    s = Surface()
+    yy, xx = np.mgrid[0:H * S, 0:W * S] / S
+    body = rrect_mask(0, 0, W - 1, H - 1, 14)
+    s.h += bevel(body, 7) * 6 * S
+    # Painted metal: slightly lighter towards the top (sky light), a little grain.
+    grad = (1.08 - 0.16 * yy / H)[:, :, None]
+    grain = np.random.default_rng(2).normal(0, 0.012, (H * S, W * S, 1))
+    paint = np.clip(np.array(color) / 255.0 * grad + grain, 0, 1)
+    s.paint(body, paint, 0.55, 60)
+
+    # Name plate: a black plate set into the body.
+    plate = rrect_mask(10, 117, W - 11, 171, 6)
+    s.h -= bevel(plate, 2.5) * 3 * S
+    s.paint(plate, (14, 14, 17), 0.35, 25)
+    for rx in (17, W - 18):
+        for ry in (123, 165):
+            r = ellipse_mask(rx, ry, 2.2)
+            s.h += np.where(r, bevel(r, 2) * 1.5 * S, 0)
+            s.paint(r, (120, 120, 126), 0.8, 40)
+
+    # Footplate: raised brushed metal, with a recessed ribbed rubber pad.
+    foot = rrect_mask(10, 180, W - 11, 288, 8)
+    s.shadow(foot, 2, 3, 3, 0.55)
+    s.h += np.where(foot, bevel(foot, 3) * 5 * S, 0)
+    streaks = ndimage.gaussian_filter(np.random.default_rng(3).normal(0, 1, (H * S, W * S)), (0.4 * S, 18 * S))
+    metal = np.clip(0.66 + streaks[:, :, None] * 0.25 - 0.10 * (yy[:, :, None] - 180) / 108, 0, 1) * np.array([1.0, 1.0, 1.03])
+    s.paint(foot, metal, 0.9, 35)
+    pad = rrect_mask(20, 190, W - 21, 254, 4)
+    ribs = 0.5 + 0.5 * np.sin((yy - 190) / 9.0 * 2 * np.pi)
+    s.h -= np.where(pad, bevel(pad, 2) * 2.5 * S - ribs * 1.6 * S, 0)
+    s.paint(pad, (30, 30, 33), 0.25, 12)
+    for sx in (19, W - 20):
+        sc = ellipse_mask(sx, 275, 5)
+        s.h += np.where(sc, bevel(sc, 3) * 2 * S, 0)
+        s.paint(sc, (150, 150, 156), 0.9, 40)
+        slot = sc & (np.abs(yy - 275) < 0.8) & (np.abs(xx - sx) < 3.5)
+        s.h -= np.where(slot, 1.2 * S, 0)
+
+    # LED bezel: a chrome ring
+    ring = ellipse_mask(W // 2, 20, 11) & ~ellipse_mask(W // 2, 20, 8)
+    s.shadow(ellipse_mask(W // 2, 20, 11), 1, 2, 1.5, 0.5)
+    s.h += np.where(ring, 2 * S, 0)
+    s.paint(ring, (170, 170, 176), 0.9, 50)
+    lens = ellipse_mask(W // 2, 20, 8)
+    s.paint(lens, (70, 8, 8), 0.0, 10)
+
+    # Knobs (drawn live in the firmware; here for the mockup): knurled skirt, domed cap.
+    for kx, value in knobs:
+        outer = ellipse_mask(kx, 62, 22)
+        s.shadow(outer, 3, 4, 3, 0.7)
+        ang = np.arctan2(yy - 62, xx - kx)
+        knurl = 0.5 + 0.5 * np.cos(ang * 36)
+        skirt = outer & ~ellipse_mask(kx, 62, 16.5)
+        s.h += np.where(outer, bevel(outer, 2) * 9 * S, 0) + np.where(skirt, knurl * 0.8 * S, 0)
+        s.paint(outer, (24, 24, 26), 0.6, 30)
+        cap = ellipse_mask(kx, 62, 16)
+        rr = np.sqrt((xx - kx) ** 2 + (yy - 62) ** 2) / 16
+        s.h += np.where(cap, (np.sqrt(np.clip(1 - rr ** 2, 0, 1)) * 3 + 1) * S, 0)
+        s.paint(cap, (34, 34, 37), 0.9, 45)
+        a = np.radians(-135 + 270 * value)
+        px, py = np.sin(a), -np.cos(a)
+        t = (xx - kx) * px + (yy - 62) * py
+        perp = np.abs((xx - kx) * py - (yy - 62) * px)
+        pointer = cap & (perp < 1.8) & (t > 3) & (t < 14.5)
+        s.paint(pointer, (245, 245, 245), 0.4, 20)
+    return s
+
+
+def led(img, on):
+    d = ImageDraw.Draw(img)
+    cx, cy = W // 2 * S, 20 * S
+    if on:
+        glow = Image.new("L", img.size, 0)
+        ImageDraw.Draw(glow).ellipse((cx - 20 * S, cy - 20 * S, cx + 20 * S, cy + 20 * S), fill=230)
+        glow = Image.fromarray(ndimage.gaussian_filter(np.asarray(glow).astype(float), 6 * S).astype(np.uint8))
+        img.paste(Image.new("RGB", img.size, (255, 70, 50)), (0, 0), glow)
+        d = ImageDraw.Draw(img)
+        d.ellipse((cx - 8 * S, cy - 8 * S, cx + 8 * S, cy + 8 * S), fill=(255, 30, 20))
+        d.ellipse((cx - 5 * S, cy - 5 * S, cx + 3 * S, cy + 3 * S), fill=(255, 235, 225))
+    else:
+        d.ellipse((cx - 3 * S, cy - 5 * S, cx, cy - 2 * S), fill=(160, 70, 70))  # glint on the dark lens
+    return img
+
+
+def card(name, color, dark_text, knobs, on, slot):
+    n = len(knobs)
+    kx = [W // 2 + int((k - (n - 1) / 2) * 58) for k in range(n)]
+    img = body_surface(color, [(x, v) for x, (_, v) in zip(kx, knobs)]).render()
+    img = led(img, on)
+    d = ImageDraw.Draw(img)
+    ink = (20, 20, 20) if dark_text else (240, 240, 240)
+    f = ImageFont.truetype(MONO, 15 * S)
+    for x, (lab, _) in zip(kx, knobs):
+        d.text((x * S, 99 * S), lab, font=f, fill=ink, anchor="mm")
+    size = 34  # as big as fits inside the name plate
+    while size > 16 and ImageFont.truetype(SANS, size * S).getlength(name.upper()) > (W - 44) * S:
+        size -= 1
+    d.text((W // 2 * S, 144 * S), name.upper(), font=ImageFont.truetype(SANS, size * S), fill=(245, 245, 245), anchor="mm")
+    d.text((W // 2 * S, 275 * S), str(slot), font=ImageFont.truetype(MONO, 14 * S), fill=(30, 30, 34), anchor="mm")
+    return img.resize((W, H), Image.LANCZOS)
+
+
+PEDALS = [
+    ("Comp", (70, 170, 230), True, [("Level", .6), ("Ratio", .4), ("Thresh", .5), ("Attack", .3)], False),
+    ("Overdrive", (240, 200, 0), True, [("Drive", .7), ("Level", .5)], True),
+    ("Chorus", (23, 142, 148), False, [("Wet", .5), ("Delay", .3), ("Rate", .4), ("Depth", .6)], False),
+    ("Delay", (225, 225, 225), True, [("Time", .4), ("Fdbk", .35), ("Mix", .5), ("Mode", 0)], True),
+    ("Reverb", (73, 187, 91), True, [("Time", .6), ("Damp", .5), ("Mix", .4)], True),
+]
+
+if __name__ == "__main__":
+    out = sys.argv[1]
+    os.makedirs(out, exist_ok=True)
+    board = Image.new("RGB", (1280, 400), (0, 0, 0))
+    d = ImageDraw.Draw(board)
+    d.text((16, 14), "MULTI BORKER 5000", font=ImageFont.truetype(MONO, 36), fill="white")
+    d.rectangle((1010, 10, 1264, 56), fill=(70, 70, 70))
+    d.text((1120, 33), "CHOOSE PEDALS", font=ImageFont.truetype(MONO, 20), fill="white", anchor="mm")
+    d.polygon([(1206, 29), (1220, 29), (1213, 37)], fill="white")
+    for i, p in enumerate(PEDALS):
+        c = card(*p, slot=i + 1)
+        board.paste(c, (16 + i * 252, 76))
+        c.save(os.path.join(out, "pedal_%s.png" % p[0].lower()))
+    d.text((1264, 386), "CPU 21%", font=ImageFont.truetype(MONO, 11), fill=(120, 120, 120), anchor="ra")
+    board.save(os.path.join(out, "board_mockup.png"))

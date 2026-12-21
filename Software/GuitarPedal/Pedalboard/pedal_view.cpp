@@ -50,13 +50,10 @@ const Look &LookFor(BaseEffectModule *effect) {
     return kDefaultLook;
 }
 
-uint16_t Dim(uint16_t c) { // about a third as bright
-    int r = (c >> 11) & 0x1F, g = (c >> 5) & 0x3F, b = c & 0x1F;
-    return (uint16_t)(((r / 3) << 11) | ((g / 3) << 5) | (b / 3));
-}
 
-constexpr uint16_t kLedOn = Rgb(255, 40, 40);
-constexpr uint16_t kLedGlow = Rgb(255, 130, 130);
+constexpr uint16_t kLedOn = Rgb(255, 30, 20);
+constexpr uint16_t kLedGlow = Rgb(255, 140, 120);
+constexpr uint16_t kLedHot = Rgb(255, 235, 225);
 constexpr uint16_t kLedOff = Rgb(80, 0, 0);
 constexpr uint16_t kKnobBlack = Rgb(20, 20, 20);
 constexpr uint16_t kKnobRim = Rgb(70, 70, 70);
@@ -116,24 +113,25 @@ void Upper(char *dst, size_t size, const char *src) {
     }
 }
 
-// Short knob label, at most 8 characters, so it fits under a knob in the small font.
+// Short knob label, at most 6 characters, so it fits under a knob in the label font (9 px wide,
+// knobs 58 px apart).
 void KnobLabel(char *dst, size_t size, const char *name) {
-    static const char *const kPrefixes[] = {"Delay ", "D "};
-    for (const char *prefix : kPrefixes) {
-        const size_t n = strlen(prefix);
-        if (strncmp(name, prefix, n) == 0 && name[n] != 0) {
-            name += n;
+    static const char *const kShort[][2] = {
+        {"Delay Time", "Time"},  {"D Feedback", "Fdbk"},   {"Delay Mix", "Mix"},    {"Delay Mode", "Mode"},
+        {"Delay L ms", "Left"},  {"Delay R ms", "Right"},  {"Dist Type", "Type"},   {"Pitch Tracking", "Track"},
+        {"Threshold", "Thresh"}, {"Atk [ms]", "Attack"},   {"Rel [ms]", "Rel"},     {"Hold [ms]", "Hold"},
+        {"Low Freq", "Low Hz"},  {"Mid Freq", "Mid Hz"},   {"High Freq", "Hi Hz"},  {"Low Gain", "Low dB"},
+        {"LFO Freq", "Rate"},    {"LFO Depth", "Depth"},   {"Feedback", "Fdbk"},    {"Osc Wave", "Wave"},
+        {"Osc Freq", "Rate"},    {"Pattern", "Patt"},      {"Wet %", "Wet"},        {"Repeats", "Repeat"},
+        {"Size(ms)", "Size"},    {"Semitone", "Semi"},     {"Crossfade", "XFade"},  {"Direction", "Dir"},
+    };
+    for (const auto &pair : kShort) {
+        if (strcmp(name, pair[0]) == 0) {
+            name = pair[1];
             break;
         }
     }
-    if (strcmp(name, "LFO Freq") == 0) {
-        name = "Rate";
-    } else if (strcmp(name, "LFO Depth") == 0) {
-        name = "Depth";
-    } else if (strcmp(name, "Mid Freq") == 0) {
-        name = "Mid Fq";
-    }
-    snprintf(dst, size < 9 ? size : 9, "%s", name);
+    snprintf(dst, size < 7 ? size : 7, "%s", name);
 }
 
 void ValueText(char *dst, size_t size, BaseEffectModule *effect, int param, float value) {
@@ -222,7 +220,7 @@ void PedalView::DrawKnob(int position, BaseEffectModule *effect, bool enabled, i
     const int count = KnobCount(effect);
     const int x = KnobX(position, knob, count);
     const Look &look = LookFor(effect);
-    const uint16_t body = enabled ? look.color : Dim(look.color);
+    const uint16_t body = look.color; // on or off, a pedal looks the same; only its LED shows the state
     // Clear the knob's square first so an old pointer or ring does not linger.
     screen::Fill(x - kKnobR - 5, kKnobY - kKnobR - 5, x + kKnobR + 5, kKnobY + kKnobR + 5, body);
     screen::FillCircle(x, kKnobY, kKnobR + 4, ring ? screen::kWhite : kKnobRim);
@@ -231,14 +229,15 @@ void PedalView::DrawKnob(int position, BaseEffectModule *effect, bool enabled, i
     const float angle = (-135.0f + 270.0f * Clamp01(value)) * 3.14159265f / 180.0f;
     const int px = x + (int)(sinf(angle) * (kKnobR - 8));
     const int py = kKnobY - (int)(cosf(angle) * (kKnobR - 8));
-    screen::FillCircle(px, py, 4, enabled ? screen::kWhite : screen::kGrey);
+    screen::FillCircle(px, py, 4, screen::kWhite);
 }
 
 void PedalView::DrawCard(int position, BaseEffectModule *effect, bool enabled, bool selected, int ringKnob) {
     const int x0 = SlotX(position), x1 = x0 + kSlotW - 1, cx = (x0 + x1) / 2;
     const Look &look = LookFor(effect);
-    const uint16_t body = enabled ? look.color : Dim(look.color);
-    const uint16_t ink = enabled ? (look.darkText ? screen::kBlack : screen::kWhite) : screen::kGrey;
+    // Real pedals don't dim when they're off (Anthony, 2026-12-21): only the LED shows on/off.
+    const uint16_t body = look.color;
+    const uint16_t ink = look.darkText ? screen::kBlack : screen::kWhite;
 
     // Drawn off-screen and copied over in one go, so the change appears at once.
     screen::BeginOffscreen();
@@ -262,8 +261,10 @@ void PedalView::DrawCardFace(int position, BaseEffectModule *effect, bool enable
 
     // LED
     if (enabled) {
-        screen::FillCircle(cx, kLedY, 11, kLedGlow);
-        screen::FillCircle(cx, kLedY, 7, kLedOn);
+        // As bright as the screen goes: a wide glow, a full red dome and a white-hot centre.
+        screen::FillCircle(cx, kLedY, 14, kLedGlow);
+        screen::FillCircle(cx, kLedY, 9, kLedOn);
+        screen::FillCircle(cx - 1, kLedY - 1, 4, kLedHot);
     } else {
         screen::FillCircle(cx, kLedY, 7, kLedOff);
     }
@@ -276,7 +277,7 @@ void PedalView::DrawCardFace(int position, BaseEffectModule *effect, bool enable
         m_drawn[position].knobValue[k] = value;
         char label[12];
         KnobLabel(label, sizeof(label), effect->GetParameterName(k));
-        screen::TextCentered(KnobX(position, k, count), kLabelY, label, 1, ink, true);
+        screen::TextLabelCentered(KnobX(position, k, count), kLabelY, label, ink);
     }
 
     // Name band
@@ -284,11 +285,11 @@ void PedalView::DrawCardFace(int position, BaseEffectModule *effect, bool enable
     char name[24];
     Upper(name, sizeof(name), effect->GetName());
     const bool big = screen::TextWidth(name, 2) <= kSlotW - 12;
-    screen::TextCentered(cx, big ? kBandTop + 6 : kBandTop + 16, name, big ? 2 : 1, enabled ? screen::kWhite : screen::kGrey);
+    screen::TextCentered(cx, big ? kBandTop + 6 : kBandTop + 16, name, big ? 2 : 1, screen::kWhite);
 
     // Footplate with grooves, and the slot number
-    const uint16_t plate = enabled ? kPlate : Dim(kPlate);
-    const uint16_t groove = enabled ? kPlateGroove : Dim(kPlateGroove);
+    const uint16_t plate = kPlate;
+    const uint16_t groove = kPlateGroove;
     screen::Fill(x0 + 12, kPlateTop, x1 - 12, kPlateBottom, plate);
     for (int y = kPlateTop + 10; y < kPlateBottom - 6; y += 12) {
         screen::Fill(x0 + 20, y, x1 - 20, y + 2, groove);

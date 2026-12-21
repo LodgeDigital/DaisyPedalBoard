@@ -1,8 +1,8 @@
 """Generate screen_font.h: a 1-bit monospaced font (ASCII 32..126) for the pedal screen.
 
 Usage: python3 make_font.py /path/to/DejaVuSansMono-Bold.ttf ../screen_font.h
-Writes three sizes: FONT_* (12 x 20, for names), FONT_SMALL_* (7 x 13, for knob labels) and
-FONT_LARGE_* (16 x 32, for the pedal picker).
+Writes four sizes: FONT_* (12 x 20, for names), FONT_SMALL_* (7 x 13, small print),
+FONT_LARGE_* (16 x 32, for the pedal picker) and FONT_LABEL_* (9 x 18, knob labels).
 DejaVu fonts are under the Bitstream Vera / DejaVu licence, which allows embedding.
 Each glyph is FONT_H rows; each row is a uint16_t with bit (FONT_W-1-x) set for pixel x.
 """
@@ -37,3 +37,4 @@ with open(sys.argv[2], "w") as f:
     f.write(render(12, 20, 18, "FONT"))
     f.write(render(7, 13, 11, "FONT_SMALL"))
     f.write(render(16, 32, 26, "FONT_LARGE"))
+    f.write(render(9, 18, 15, "FONT_LABEL"))

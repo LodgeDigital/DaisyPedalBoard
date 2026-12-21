@@ -660,6 +660,15 @@ void Text(int x, int y, const char* text, int scale, uint16_t color, bool small)
 }
 
 static const FontInfo kLargeFont = {FONT_LARGE_W, FONT_LARGE_H, &FONT_LARGE_GLYPHS[0][0]};
+static const FontInfo kLabelFont = {FONT_LABEL_W, FONT_LABEL_H, &FONT_LABEL_GLYPHS[0][0]};
+
+void TextLabelCentered(int cx, int y, const char* text, uint16_t color)
+{
+    int n = 0;
+    while(text[n])
+        n++;
+    DrawText(kLabelFont, cx - n * FONT_LABEL_W / 2, y, text, 1, color);
+}
 
 int TextLargeWidth(const char* text)
 {

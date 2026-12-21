@@ -38,6 +38,8 @@ void TextCentered(int cx, int y, const char* text, int scale, uint16_t color, bo
 // Large 16 x 32 font (pedal picker).
 int  TextLargeWidth(const char* text);
 void TextLargeCentered(int cx, int y, const char* text, uint16_t color);
+// Knob-label font, 9 x 18.
+void TextLabelCentered(int cx, int y, const char* text, uint16_t color);
 
 /** Start the touch panel (GT911). Call after Init() succeeds. False if it does not answer. */
 bool TouchStart();
