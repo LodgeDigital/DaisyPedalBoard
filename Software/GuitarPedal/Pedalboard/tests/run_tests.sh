@@ -12,3 +12,8 @@ g++ $FLAGS -w -c ../../Effect-Modules/base_effect_module.cpp -o "$OUT/base_effec
 g++ $FLAGS -w -c ../../Util/audio_utilities.cpp -o "$OUT/audio_utilities.o"
 g++ "$OUT"/*.o -o "$OUT/slot_board_test"
 "$OUT/slot_board_test"
+
+# Presets: the store and the presets page. Give a folder to get a picture of each screen in it.
+g++ $FLAGS -w presets_test.cpp ../pedal_art.cpp "$OUT/slot_board.o" "$OUT/base_effect_module.o" "$OUT/audio_utilities.o" \
+    -o "$OUT/presets_test"
+"$OUT/presets_test" "$@"

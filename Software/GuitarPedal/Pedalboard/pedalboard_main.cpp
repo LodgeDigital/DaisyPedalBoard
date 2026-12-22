@@ -22,6 +22,8 @@
 #include "effect_menu.h"
 #include "pedal_view.h"
 #include "preset_store.h"
+#include "preset_switch.h"
+#include "set_store.h"
 #include "screen.h"
 #include "slot_board.h"
 
@@ -86,9 +88,10 @@ static void QueueRawParam(BaseEffectModule *effect, int param, uint32_t raw) {
     paramHead.store(head + 1, std::memory_order_release);
 }
 
-// Preset switch (Seed D0, pin 1, to ground like the footswitches): read in the callback, timed in the main loop.
+// Preset switch (Seed D0, pin 1, to ground like the footswitches): read and timed in the callback, acted on in the main loop.
+static constexpr uint32_t kPresetBackHoldMs = 1000;
 static Switch presetSwitch;
-static std::atomic<bool> presetDown{false};
+static PresetSwitch presetPresses(kPresetBackHoldMs);
 
 // While the knob slider or the pedal picker is open, the jog wheel works the screen instead of moving
 // the selection: the callback passes its clicks and presses to the main loop.
@@ -100,7 +103,7 @@ static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer
     cpuLoad.OnBlockStart();
     hardware.ProcessDigitalControls();
     presetSwitch.Debounce();
-    presetDown.store(presetSwitch.Pressed(), std::memory_order_relaxed);
+    presetPresses.Update(presetSwitch.Pressed(), System::GetNow());
 
     // Footswitch N toggles the effect that is currently in position N; so does a tap on its box.
     const uint8_t touchToggles = pendingTouchToggles.exchange(0);
@@ -258,16 +261,19 @@ int main(void) {
     PedalView view;
     view.SetPictureStore(&hardware.seed.qspi); // pictures are saved in flash and drawn only once
     preset_store::Init(&hardware.seed.qspi);
+    set_store::Init(&hardware.seed.qspi);
 
     // Presets. The preset switch: tap = next preset (its name fills the screen at once; keep tapping
     // to skip on); 1 s after the last tap the sound changes and the pedals come back. Hold 1 s = back
-    // one. (Hold 4 s = tuner, coming next.) Each timing is one constant, to tune after Eli tries it.
+    // one. While a set list is running it steps through that instead, stopping at each end.
+    // (Hold 4 s = tuner, coming next.) Each timing is one constant, to tune after Eli tries it.
     constexpr uint32_t kPresetSettleMs = 1000;
-    constexpr uint32_t kPresetBackHoldMs = 1000;
     constexpr uint32_t kNoPresetsShowMs = 1500;
+    constexpr uint32_t kSetEndGuardMs = 500;
     int currentPreset = -1, pendingPreset = -1;
-    bool presetWasDown = false, presetHoldUsed = false;
-    uint32_t presetDownAt = 0, lastPresetStep = 0, overlayHideAt = 0;
+    int pendingSong = -1; // the song pendingPreset belongs to, with a set list running
+    bool pressIsForSetEnd = false; // the press going on now was used by the end-of-set-list page
+    uint32_t lastPresetStep = 0, overlayHideAt = 0, setEndShownAt = 0;
     auto applyPreset = [&](int index) {
         const preset_store::Preset *p = preset_store::Get(index);
         if (p == nullptr) {
@@ -304,7 +310,7 @@ int main(void) {
     //  - touch one card and lift off over another: move that pedal there (the others slide along).
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
     // If the panel stops answering (I2C errors), touch is restarted rather than left dead.
-    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Choose, Presets, PresetsButton, Keyboard };
+    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Choose, Presets, PresetsButton, Keyboard, SetEnd };
     uint32_t lastTouchPoll = 0;
     uint32_t lastTouchReport = 0;
     uint32_t lastTouchCheck = 0;
@@ -313,7 +319,7 @@ int main(void) {
     TouchTarget touchTarget = TouchTarget::None;
     int touchStartSlot = -1, touchStartKnob = -1, touchStartPick = PedalView::kPickNone, touchStartPreset = PedalView::kPresetNone;
     int touchStartKey = PedalView::kKeyNone;
-    int namingPreset = -1; // the preset the keyboard is naming
+    int naming = -1; // what the keyboard is naming: a preset, or a set list on that tab; -1 = a new one
     int touchLastX = 0, touchLastY = 0;
     int touchStartX = 0, touchStartY = 0;
     bool touchMoved = false; // moved more than a wobble since it went down
@@ -326,6 +332,15 @@ int main(void) {
         lastSliderUse = System::GetNow();
     };
     auto jogSelection = [&]() { return jog.IsAwake() ? jog.Selected() : -1; };
+    // The end-of-set-list page: back to song 1, or stop the set list and keep the last song's sound.
+    auto leaveSetEnd = [&](bool restart) {
+        if (restart && set_store::Start(set_store::Running())) {
+            applyPreset(set_store::PresetOf(set_store::Running(), 0));
+        } else {
+            set_store::Stop();
+        }
+        view.HidePresetName(board, jogSelection());
+    };
 
     while (1) {
         const uint32_t now = System::GetNow();
@@ -336,6 +351,9 @@ int main(void) {
                 view.ForgetPicker();
                 view.ForgetArt();
                 view.DrawAll(board, jogSelection(), cpuLoad.GetAvgCpuLoad());
+                if (view.SetEndShown()) {
+                    view.ShowSetEnd();
+                }
                 hardware.seed.PrintLine(screen::TouchStart() ? "touch ready" : "touch not answering");
             } else {
                 hardware.seed.PrintLine("screen not answering (powered?), retrying");
@@ -376,7 +394,10 @@ int main(void) {
                     touchStartSlot = -1;
                     touchStartKnob = -1;
                     touchStartPick = PedalView::kPickNone;
-                    if (view.PresetNameShown()) {
+                    if (view.SetEndShown()) {
+                        touchTarget = TouchTarget::SetEnd;
+                        touchStartPreset = view.SetEndHitAt(x, y);
+                    } else if (view.PresetNameShown()) {
                         touchTarget = TouchTarget::None; // a preset name covers the screen: touch waits
                     } else if (view.KeyboardOpen()) {
                         touchTarget = TouchTarget::Keyboard;
@@ -452,36 +473,102 @@ int main(void) {
                     }
                     break;
                 }
+                case TouchTarget::SetEnd: {
+                    const int hit = view.SetEndHitAt(touchLastX, touchLastY);
+                    if (hit == touchStartPreset && hit != PedalView::kPresetNone) {
+                        leaveSetEnd(hit == PedalView::kSetRestart);
+                    }
+                    break;
+                }
                 case TouchTarget::Presets: {
                     const int hit = view.PresetsHitAt(touchLastX, touchLastY);
                     if (hit == touchStartPreset) {
-                        if (hit == PedalView::kPresetCancel) {
-                            view.ClosePresets(board, jogSelection());
-                        } else if (hit == PedalView::kPresetSaveNew || hit == PedalView::kPresetUpdate) {
-                            const int index = hit == PedalView::kPresetUpdate ? currentPreset : preset_store::Count();
-                            char name[preset_store::kNameLength + 4];
-                            const preset_store::Preset *old = preset_store::Get(index);
-                            if (old != nullptr) {
-                                snprintf(name, sizeof(name), "%s", old->name);
-                            } else {
-                                snprintf(name, sizeof(name), "Preset %d", index + 1); // renaming comes with the keyboard
-                            }
-                            const int saved = preset_store::Save(index, board, name);
-                            if (saved >= 0) {
-                                currentPreset = saved;
-                                view.SetPresetName(saved, name);
-                            }
-                            if (saved >= 0 && hit == PedalView::kPresetSaveNew) {
-                                namingPreset = saved; // a new one: name it straight away
-                                view.OpenKeyboard("");
+                        const int edited = view.EditedPreset();
+                        if (hit == PedalView::kPresetBack) {
+                            if (edited >= 0) {
+                                view.EditPreset(-1);
                             } else {
                                 view.ClosePresets(board, jogSelection());
                             }
+                        } else if (hit == PedalView::kTabPresets || hit == PedalView::kTabSets) {
+                            view.ShowSets(hit == PedalView::kTabSets);
+                        } else if (hit == PedalView::kPresetNextPage || hit == PedalView::kSetPresetPage) {
+                            view.NextPresetPage();
+                        } else if (hit == PedalView::kPresetSaveNew) {
+                            naming = -1; // saved once it has a name; CANCEL saves nothing
+                            view.OpenKeyboard("");
+                        } else if (hit >= PedalView::kPresetEdit && hit < PedalView::kSetAdd) {
+                            view.EditPreset(hit - PedalView::kPresetEdit);
+                        } else if (view.SetsShown()) {
+                            // Set lists.
+                            const int song = view.ChosenSong();
+                            if (hit == PedalView::kPresetRename) {
+                                naming = edited;
+                                view.OpenKeyboard(set_store::Get(edited)->name);
+                            } else if (hit == PedalView::kPresetDelete) {
+                                if (view.ConfirmPresetAction(hit) && set_store::Delete(edited)) {
+                                    view.EditPreset(-1);
+                                }
+                            } else if (hit == PedalView::kSetStop) {
+                                set_store::Stop();
+                                view.DrawPresets();
+                            } else if (hit >= PedalView::kSetSong) {
+                                const int tapped = hit - PedalView::kSetSong;
+                                view.ChooseSong(tapped == song ? -1 : tapped);
+                            } else if (hit >= PedalView::kSetAdd) {
+                                // After the chosen song (which moves on to the new one), or at the end.
+                                const int at = song >= 0 ? song + 1 : set_store::Get(edited)->count;
+                                if (set_store::InsertSong(edited, at, hit - PedalView::kSetAdd)) {
+                                    if (song >= 0) {
+                                        view.ChooseSong(at);
+                                    } else {
+                                        view.SongsChanged(at);
+                                    }
+                                }
+                            } else if (hit == PedalView::kSetEarlier || hit == PedalView::kSetLater) {
+                                const int step = hit == PedalView::kSetLater ? 1 : -1;
+                                if (set_store::MoveSong(edited, song, step)) {
+                                    view.ChooseSong(song + step);
+                                }
+                            } else if (hit == PedalView::kSetRemove) {
+                                if (set_store::RemoveSong(edited, song)) {
+                                    view.ChooseSong(-1);
+                                }
+                            } else if (hit == PedalView::kSetSongPage) {
+                                view.NextSongPage();
+                            } else if (hit >= 0) {
+                                if (set_store::Start(hit)) {
+                                    applyPreset(set_store::PresetOf(hit, 0));
+                                    view.ClosePresets(board, jogSelection());
+                                } else {
+                                    view.EditPreset(hit); // no songs in it yet: add some
+                                }
+                            }
                         } else if (hit == PedalView::kPresetRename) {
-                            const preset_store::Preset *p = preset_store::Get(currentPreset);
+                            const preset_store::Preset *p = preset_store::Get(edited);
                             if (p != nullptr) {
-                                namingPreset = currentPreset;
+                                naming = edited;
                                 view.OpenKeyboard(p->name);
+                            }
+                        } else if (hit == PedalView::kPresetReplace) {
+                            if (view.ConfirmPresetAction(hit) && preset_store::Replace(edited, board)) {
+                                // The board now is this preset.
+                                currentPreset = edited;
+                                view.SetPresetName(edited, preset_store::Get(edited)->name);
+                                view.ClosePresets(board, jogSelection());
+                            }
+                        } else if (hit == PedalView::kPresetDelete) {
+                            if (view.ConfirmPresetAction(hit)) {
+                                set_store::DropPreset(edited);
+                                preset_store::Delete(edited);
+                                if (edited == currentPreset) {
+                                    currentPreset = -1; // the pedals stay as they are, but no longer have a name
+                                    view.SetPresetName(-1, nullptr);
+                                } else if (edited < currentPreset) {
+                                    currentPreset--;
+                                }
+                                view.SetCurrentPreset(currentPreset);
+                                view.EditPreset(-1);
                             }
                         } else if (hit >= 0) {
                             applyPreset(hit);
@@ -494,15 +581,43 @@ int main(void) {
                     const int key = view.KeyboardHitAt(touchLastX, touchLastY);
                     if (key == touchStartKey) {
                         if (key == PedalView::kKeyDone) {
-                            // An empty name keeps the one it had ("Preset n" for a new one).
-                            if (view.KeyboardText()[0] != 0 && preset_store::Rename(namingPreset, view.KeyboardText())) {
-                                if (namingPreset == currentPreset) {
-                                    view.SetPresetName(currentPreset, view.KeyboardText());
+                            // Saving a new preset goes back to the board, renaming to the list.
+                            const char *typed = view.KeyboardText();
+                            char name[preset_store::kNameLength + 4];
+                            if (view.SetsShown()) {
+                                // A new set list opens straight away, ready for its songs.
+                                if (naming < 0) {
+                                    if (typed[0] != 0) {
+                                        snprintf(name, sizeof(name), "%s", typed);
+                                    } else {
+                                        snprintf(name, sizeof(name), "SETLIST %d", set_store::Count() + 1);
+                                    }
+                                    naming = set_store::Add(name);
+                                } else if (typed[0] != 0) {
+                                    set_store::Rename(naming, typed);
                                 }
+                                view.EditPreset(naming);
+                            } else if (naming < 0) {
+                                if (typed[0] != 0) {
+                                    snprintf(name, sizeof(name), "%s", typed);
+                                } else {
+                                    snprintf(name, sizeof(name), "PRESET %d", preset_store::Count() + 1);
+                                }
+                                const int saved = preset_store::Add(board, name);
+                                if (saved >= 0) {
+                                    currentPreset = saved;
+                                    view.SetPresetName(saved, name);
+                                }
+                                view.ClosePresets(board, jogSelection());
+                            } else {
+                                // An empty name keeps the one it had.
+                                if (typed[0] != 0 && preset_store::Rename(naming, typed) && naming == currentPreset) {
+                                    view.SetPresetName(currentPreset, typed);
+                                }
+                                view.EditPreset(-1); // closes the keyboard too
                             }
-                            view.CloseKeyboard(board, jogSelection());
                         } else if (key == PedalView::kKeyCancel) {
-                            view.CloseKeyboard(board, jogSelection());
+                            view.CloseKeyboard();
                         } else if (key != PedalView::kKeyNone) {
                             view.KeyboardPress(key);
                         }
@@ -557,7 +672,7 @@ int main(void) {
         // The jog wheel belongs to the screen while the slider or the picker is open (the audio callback
         // then hands over its clicks). Clockwise turns up; the wheel's counts run the other way
         // (see Test log), hence the minus. A press closes the slider or cancels the picker.
-        jogToScreen.store(view.SliderOpen() || view.PickerOpen());
+        jogToScreen.store(view.SliderOpen() || view.PickerOpen() || view.PresetsOpen() || view.PresetNameShown());
         const int jogSteps = screenJogSteps.exchange(0);
         const bool jogPressed = screenJogPressed.exchange(false);
         if (view.PickerOpen()) {
@@ -582,17 +697,7 @@ int main(void) {
         }
 
         // Preset switch.
-        const bool presetIsDown = presetDown.load(std::memory_order_relaxed);
-        const int presetCount = preset_store::Count();
         auto stepPreset = [&](int step) {
-            if (presetCount == 0) {
-                view.ShowPresetName(-1, 0, "No presets yet");
-                overlayHideAt = now + kNoPresetsShowMs;
-                return;
-            }
-            const int from = pendingPreset >= 0 ? pendingPreset : currentPreset;
-            pendingPreset = from < 0 ? (step > 0 ? 0 : presetCount - 1) : (from + step + presetCount) % presetCount;
-            lastPresetStep = now;
             if (view.PickerOpen()) {
                 view.ClosePicker(board, jogSelection());
             }
@@ -600,22 +705,59 @@ int main(void) {
                 view.ClosePresets(board, jogSelection());
             }
             view.CloseSlider();
+            lastPresetStep = now;
+            overlayHideAt = 0;
+            char heading[40];
+            const set_store::SetList *set = set_store::Get(set_store::Running());
+            const int presetCount = preset_store::Count();
+            if (set != nullptr) {
+                const int to = (pendingSong >= 0 ? pendingSong : set_store::Song()) + step;
+                if (to >= set->count) {
+                    if (pendingPreset >= 0) { // songs were skipped quickly: the last one loads now
+                        set_store::SetSong(pendingSong);
+                        applyPreset(pendingPreset);
+                        pendingSong = pendingPreset = -1;
+                    }
+                    view.ShowSetEnd(); // stays until RESTART or EXIT
+                    setEndShownAt = System::GetNow();
+                    return;
+                }
+                pendingSong = to > 0 ? to : 0;
+                pendingPreset = set_store::PresetOf(set_store::Running(), pendingSong);
+                snprintf(heading, sizeof(heading), "SONG %d OF %d", pendingSong + 1, set->count);
+            } else if (presetCount == 0) {
+                view.ShowPresetName(nullptr, "No presets yet");
+                overlayHideAt = now + kNoPresetsShowMs;
+                return;
+            } else {
+                const int from = pendingPreset >= 0 ? pendingPreset : currentPreset;
+                pendingPreset = from < 0 ? (step > 0 ? 0 : presetCount - 1) : (from + step + presetCount) % presetCount;
+                snprintf(heading, sizeof(heading), "PRESET %d OF %d", pendingPreset + 1, presetCount);
+            }
             const preset_store::Preset *p = preset_store::Get(pendingPreset);
-            view.ShowPresetName(pendingPreset, presetCount, p != nullptr ? p->name : "?");
+            view.ShowPresetName(heading, p != nullptr ? p->name : "?");
         };
+        PresetSwitch::Event event;
+        uint32_t at = 0;
+        while (!screen::Ready() && presetPresses.Next(event, at)) { // no screen yet: don't save presses up for later
+        }
         if (screen::Ready()) {
-            if (presetIsDown && !presetWasDown) {
-                presetDownAt = now;
-                presetHoldUsed = false;
+            while (presetPresses.Next(event, at)) {
+                if (event == PresetSwitch::Event::Down) {
+                    pressIsForSetEnd = view.SetEndShown();
+                    // Tapping quickly through the songs can overshoot, so not in the page's first half second.
+                    if (pressIsForSetEnd && (int32_t)(at - setEndShownAt) >= (int32_t)kSetEndGuardMs) {
+                        leaveSetEnd(false);
+                    }
+                } else if (!pressIsForSetEnd) {
+                    stepPreset(event == PresetSwitch::Event::Tap ? +1 : -1); // tap: next; short hold: back one
+                }
             }
-            if (presetIsDown && !presetHoldUsed && now - presetDownAt >= kPresetBackHoldMs) {
-                presetHoldUsed = true; // short hold: back one
-                stepPreset(-1);
-            }
-            if (!presetIsDown && presetWasDown && !presetHoldUsed) {
-                stepPreset(+1); // tap: next
-            }
-            if (pendingPreset >= 0 && !presetIsDown && now - lastPresetStep >= kPresetSettleMs) {
+            if (pendingPreset >= 0 && !presetPresses.IsDown() && now - lastPresetStep >= kPresetSettleMs) {
+                if (pendingSong >= 0) {
+                    set_store::SetSong(pendingSong);
+                    pendingSong = -1;
+                }
                 applyPreset(pendingPreset);
                 pendingPreset = -1;
                 view.HidePresetName(board, jogSelection());
@@ -625,7 +767,6 @@ int main(void) {
                 view.HidePresetName(board, jogSelection());
             }
         }
-        presetWasDown = presetIsDown;
 
         if (screen::Ready()) {
             view.Update(board, jogSelection());
@@ -633,7 +774,7 @@ int main(void) {
             // Then the other pedals' pictures, one at a time (about a second each, so only after two
             // seconds with no finger on the screen; the audio is never held up).
             if (!fingerDown && !view.PickerOpen() && !view.PresetsOpen() && !view.PresetNameShown() && !view.PreparePickerStep() && !view.SliderOpen() &&
-                now - lastTouchReport >= 2000) {
+                now - lastTouchReport >= 2000 && now - lastPresetStep >= 2000) {
                 view.PrepareArtStep();
             }
         }

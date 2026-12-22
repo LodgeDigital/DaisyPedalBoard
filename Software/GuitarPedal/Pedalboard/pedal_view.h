@@ -72,22 +72,57 @@ class PedalView {
 
     // ---- Presets ----
 
+    // The presets page lists the saved presets: tap one to load it, or its EDIT button for a page
+    // with RENAME, REPLACE (save the board over it) and DELETE.
     static constexpr int kPresetNone = -1;
-    static constexpr int kPresetCancel = -2;
-    static constexpr int kPresetUpdate = -3;  // save over the preset last loaded
-    static constexpr int kPresetSaveNew = -4; // save the board as a new preset
+    static constexpr int kPresetBack = -2;     // BACK: from the edit page to the list, from the list to the board
+    static constexpr int kPresetSaveNew = -3;  // list: save the board as a new preset
+    static constexpr int kPresetNextPage = -4; // list: the next page of presets
+    static constexpr int kPresetRename = -5;   // edit page
+    static constexpr int kPresetReplace = -6;  // edit page
+    static constexpr int kPresetDelete = -7;   // edit page
+    static constexpr int kPresetEdit = 1000;   // list: kPresetEdit + i is preset i's EDIT button
+    // The SET LISTS tab works the same way: tap a set list to start it, or EDIT for the page that
+    // builds it (presets on the left to tap in, the songs in order on the right).
+    static constexpr int kTabPresets = -8;
+    static constexpr int kTabSets = -9;
+    static constexpr int kSetStop = -10;      // stop the set list that is running
+    static constexpr int kSetEarlier = -11;   // set page: move the chosen song one place up
+    static constexpr int kSetLater = -12;
+    static constexpr int kSetRemove = -13;
+    static constexpr int kSetSongPage = -14;  // set page: next page of songs
+    static constexpr int kSetPresetPage = -15; // set page: next page of presets
+    static constexpr int kSetAdd = 2000;      // set page: kSetAdd + i adds preset i
+    static constexpr int kSetSong = 3000;     // set page: kSetSong + i is song i
 
     /** True if a point is on the PRESETS button (top bar). */
     bool PresetsButtonAt(int x, int y) const;
     bool PresetsOpen() const { return m_presets.open; }
-    /** Cover the board with the presets page; `current` (or -1) is framed and can be updated. */
+    /** Cover the board with the list of presets; `current` (or -1), the one loaded, is framed. */
     void OpenPresets(SlotBoard &board, int current);
-    /** Redraw the presets page (after a save). */
+    /** Draw the list or the edit page again (after a change). */
     void DrawPresets();
     void ClosePresets(SlotBoard &board, int selected);
-    /** What a point hits: kPresetCancel, kPresetUpdate, kPresetSaveNew, a preset index, or kPresetNone. */
+    /** What a point hits: one of the kPreset... values, or a preset index (load it). */
     int PresetsHitAt(int x, int y) const;
-    static constexpr int kPresetRename = -5; // rename the preset last loaded
+    void NextPresetPage();
+    /** Show the edit page for a preset, or go back to the list (-1). Closes the keyboard. */
+    void EditPreset(int index);
+    /** The preset (or, on the SET LISTS tab, set list) being edited, or -1. */
+    int EditedPreset() const { return m_presets.editing; }
+    /** Which tab is showing: set lists (true) or presets. */
+    void ShowSets(bool sets);
+    bool SetsShown() const { return m_presets.sets; }
+    /** Set page: the song chosen, or -1; choosing one shows the page it is on. */
+    int ChosenSong() const { return m_presets.song; }
+    void ChooseSong(int song);
+    /** Set page: the songs changed; show the page with song `show` on it. Redraws only what differs. */
+    void SongsChanged(int show);
+    void NextSongPage();
+    /** Which preset is loaded has changed (a deletion moves the numbers). */
+    void SetCurrentPreset(int index) { m_presets.current = index; }
+    /** REPLACE and DELETE need two taps: true on the second; the first turns the button red. */
+    bool ConfirmPresetAction(int action);
 
     // ---- Keyboard (naming a preset; covers the presets page) ----
 
@@ -103,14 +138,21 @@ class PedalView {
     /** A key press: add the character, or delete the last one. */
     void KeyboardPress(int key);
     const char *KeyboardText() const { return m_keyboard.text; }
-    /** Close the keyboard and the presets page under it, back to the board. */
-    void CloseKeyboard(SlotBoard &board, int selected);
+    /** Close the keyboard, back to the presets page it was opened from. */
+    void CloseKeyboard();
 
     /** The preset now loaded, shown in the top bar (index -1: none). */
     void SetPresetName(int index, const char *name);
-    /** Full-screen preset name while the preset switch is being tapped (index -1: just the text). */
-    void ShowPresetName(int index, int count, const char *name);
+    /** Full-screen name while the preset switch is being tapped, with a smaller line above (or nullptr). */
+    void ShowPresetName(const char *heading, const char *name);
     bool PresetNameShown() const { return m_overlay; }
+    /** The end of a set list: stays up until RESTART or EXIT (highlighted: the preset switch does it too). */
+    void ShowSetEnd();
+    bool SetEndShown() const { return m_overlay && m_setEnd; }
+    static constexpr int kSetRestart = -16;
+    static constexpr int kSetExit = -17;
+    /** kSetRestart, kSetExit or kPresetNone. */
+    int SetEndHitAt(int x, int y) const;
     /** Take the name away and draw the board again. */
     void HidePresetName(SlotBoard &board, int selected);
 
@@ -185,7 +227,19 @@ class PedalView {
     struct Presets {
         bool open = false;
         int current = -1;
+        int page = 0;
+        int editing = -1;            // the preset on the edit page, -1 = the list is showing
+        int confirm = kPresetNone;   // REPLACE or DELETE tapped once
+        bool sets = false;           // the SET LISTS tab
+        int addPage = 0, songPage = 0, song = -1;
+        uint32_t shown[13] = {};     // set page: what each song tile, button and the heading show now
     };
+    void DrawTabs();
+    void DrawSetList();
+    void DrawSetEdit();
+    void DrawSetSongs(bool all);
+    void DrawPresetList();
+    void DrawPresetEdit();
     Presets m_presets;
     struct Keyboard {
         bool open = false;
@@ -193,7 +247,8 @@ class PedalView {
     };
     void DrawKeyboardText();
     Keyboard m_keyboard;
-    bool m_overlay = false; // a preset name covers the screen
+    bool m_overlay = false; // a preset name (or the end of a set list) covers the screen
+    bool m_setEnd = false;  // it is the end of a set list
     char m_presetName[32] = "";
     int m_cpuShown = -1;
     float m_cpuLast = 0.0f;

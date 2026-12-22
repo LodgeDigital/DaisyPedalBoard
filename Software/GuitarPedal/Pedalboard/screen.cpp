@@ -4,7 +4,6 @@
 // Call only from the main loop, never from the audio callback: every call blocks on SPI.
 
 #include "screen.h"
-#include "screen_font.h"
 #include "daisy_seed.h"
 #include "stm32h7xx_hal.h"
 
@@ -683,94 +682,6 @@ void EndOffscreen(int x0, int y0, int x1, int y1)
         return;
     SetCanvas(0);
     CopyRect(1, x0, y0, x1, y1, 0, x0 < 0 ? 0 : x0, y0 < 0 ? 0 : y0);
-}
-
-struct FontInfo
-{
-    int             w, h;
-    const uint16_t* glyphs; // 95 glyphs of h rows
-};
-
-static FontInfo GetFont(bool small)
-{
-    if(small)
-        return {FONT_SMALL_W, FONT_SMALL_H, &FONT_SMALL_GLYPHS[0][0]};
-    return {FONT_W, FONT_H, &FONT_GLYPHS[0][0]};
-}
-
-int TextWidth(const char* text, int scale, bool small)
-{
-    int n = 0;
-    while(text[n])
-        n++;
-    return n * GetFont(small).w * scale;
-}
-
-// Each glyph row is drawn as runs of lit pixels, one filled rectangle per run.
-static void DrawText(const FontInfo& f, int x, int y, const char* text, int scale, uint16_t color)
-{
-    for(; *text; text++, x += f.w * scale)
-    {
-        int c = (unsigned char)*text;
-        if(c <= 32 || c > 126)
-            continue;
-        const uint16_t* g = f.glyphs + (c - 32) * f.h;
-        for(int row = 0; row < f.h; row++)
-        {
-            int col = 0;
-            while(col < f.w)
-            {
-                if(!(g[row] & (1 << (f.w - 1 - col))))
-                {
-                    col++;
-                    continue;
-                }
-                int start = col;
-                while(col < f.w && (g[row] & (1 << (f.w - 1 - col))))
-                    col++;
-                Fill(x + start * scale, y + row * scale, x + col * scale - 1, y + (row + 1) * scale - 1, color);
-            }
-        }
-    }
-}
-
-void Text(int x, int y, const char* text, int scale, uint16_t color, bool small)
-{
-    DrawText(GetFont(small), x, y, text, scale, color);
-}
-
-static const FontInfo kLargeFont = {FONT_LARGE_W, FONT_LARGE_H, &FONT_LARGE_GLYPHS[0][0]};
-static const FontInfo kLabelFont = {FONT_LABEL_W, FONT_LABEL_H, &FONT_LABEL_GLYPHS[0][0]};
-
-void TextLabelCentered(int cx, int y, const char* text, uint16_t color)
-{
-    int n = 0;
-    while(text[n])
-        n++;
-    DrawText(kLabelFont, cx - n * FONT_LABEL_W / 2, y, text, 1, color);
-}
-
-int TextLargeWidth(const char* text)
-{
-    int n = 0;
-    while(text[n])
-        n++;
-    return n * FONT_LARGE_W;
-}
-
-void TextLargeCentered(int cx, int y, const char* text, uint16_t color)
-{
-    DrawText(kLargeFont, cx - TextLargeWidth(text) / 2, y, text, 1, color);
-}
-
-void TextLargeScaledCentered(int cx, int y, const char* text, int scale, uint16_t color)
-{
-    DrawText(kLargeFont, cx - TextLargeWidth(text) * scale / 2, y, text, scale, color);
-}
-
-void TextCentered(int cx, int y, const char* text, int scale, uint16_t color, bool small)
-{
-    Text(cx - TextWidth(text, scale, small) / 2, y, text, scale, color, small);
 }
 
 static bool s_touchReady = false;

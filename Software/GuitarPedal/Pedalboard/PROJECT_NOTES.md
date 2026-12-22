@@ -266,7 +266,34 @@ bar. Preset switch on D0 (pin 1, to ground): tap = next (wraps), hold 1 s = back
 the last step (SlotBoard::RequestPreset applies the on/off states). Then (Anthony): the stepping name fills the screen
 (large font up to 5x), and the preset name replaces "MULTI BORKER 5000" in the top bar. Naming (presets_v3.bin): SAVE NEW
 opens an on-screen keyboard (capitals, digits, space, delete; empty DONE keeps "Preset n"); RENAME renames the loaded one.
-Still to do: delete, more than 16 on the page, tuner on a 4 s hold, set lists.
+Page reworked after Anthony found it confusing (presets_v4.bin, not yet bench-tested): tap a
+preset to load it; each has an EDIT button for RENAME, REPLACE (save the board over it) and DELETE, the last two needing a second tap.
+Top bar: SAVE BOARD AS NEW (keyboard first, nothing saved on CANCEL), BACK, and PAGE n OF m (12 to a page). Deleting leaves a
+gap in flash that the list skips. tests/presets_test.cpp runs the store on a pretend flash chip and draws each screen as a picture
+(`sh tests/run_tests.sh FOLDER`). Still to do: tuner on a 4 s hold.
+
+**Set lists (built 2026-12-21, setlists_v1.bin, Anthony: "working well").** The PRESETS page has two tabs, PRESETS and SET LISTS.
+Tap a set list to start it (loads song 1), EDIT to build it: tap presets on the left to add them in order, tap a song on the right
+to choose it, then EARLIER, LATER or REMOVE; with a song chosen, added presets go in after it. The same preset can appear more than
+once. While one runs, the preset switch steps through its songs, stops at each end, and the top bar shows the set list
+and song number; STOP SET LIST goes back to stepping through all presets. A restart forgets which one was running.
+After the last song an END OF SETLIST page stays up until RESTART SETLIST or EXIT SETLIST (Anthony's design, setlists_v2.bin); EXIT is
+highlighted and a press of the preset switch does it too, except in the first 0.5 s, so fast tapping can't overshoot.
+set_store.cpp: up to 12 set lists of 40 songs in QSPI from 0x7A0000, one sector each. Songs hold a preset's sector number, which never
+changes, so renaming carries through; deleting a preset takes it out of every set list first. flash_list.h is the storage code
+presets and set lists share. Songs have no names of their own yet; they show the preset's name.
+
+**Smooth text (built 2026-12-21, smooth_text_v1.bin).** The jagged letters were ours, not the display's font chip
+(we don't use it): small 1-bit bitmaps, multiplied up for the big sizes. screen_text.cpp now draws each letter from its outline
+(screen_font.h, made by tools/make_font.py) with soft edges at any size, and sends the line of text as one picture at SPI /2. Text calls
+take the background colour they sit on, to blend with. Only the tiny slot number on the pedal pictures keeps hard edges. The outlines are
+smaller than the old bitmaps, and one picture per line should be quicker than a rectangle per row of every letter (not measured).
+Anthony on the bench: "the fonts all look great now".
+
+**Preset switch presses can't get lost (built 2026-12-21, switch_fix_v1.bin, bench-confirmed by Anthony).** Anthony found the first press in a
+running set list did nothing. The main loop watched the switch, and it is busy for over half a second at a time while the other pedals'
+pictures load after start-up, so a quick tap then was never seen. preset_switch.h now notes and times presses in the audio callback and
+the main loop acts on them when free. Loading also waits 2 s after a press.
 
 **Other decisions.** No touchscreen lock while playing (he has to crouch to reach it). Delay and reverb tails ring out when switched off:
 SlotBoard must keep processing a switched-off delay or reverb with its input muted until the tail dies (today it cuts the tail).

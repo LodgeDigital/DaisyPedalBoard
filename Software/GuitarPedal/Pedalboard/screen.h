@@ -37,17 +37,20 @@ void WritePixels(int x0, int y0, int w, int h, const uint16_t* pixels);
 void CopyRect(int srcPage, int x0, int y0, int x1, int y1, int dstPage, int dx, int dy);
 
 void FillCircle(int cx, int cy, int r, uint16_t color);
-// Text: 12 x 20 font, or the 7 x 13 font when small is true; scale multiplies it. y = top of the text.
+// Text (screen_text.cpp): smooth letters, blended into the plain `background` colour they are on.
+// Normal letters sit in 12 x 20 cells, small ones in 7 x 13; scale (1 to 5) multiplies the size.
+// y = top of the cell.
 int  TextWidth(const char* text, int scale, bool small = false);
-void Text(int x, int y, const char* text, int scale, uint16_t color, bool small = false);
-void TextCentered(int cx, int y, const char* text, int scale, uint16_t color, bool small = false);
-// Large 16 x 32 font (pedal picker).
+void Text(int x, int y, const char* text, int scale, uint16_t color, uint16_t background, bool small = false);
+void TextCentered(int cx, int y, const char* text, int scale, uint16_t color, uint16_t background, bool small = false);
+// Large letters, 16 x 32 cells.
 int  TextLargeWidth(const char* text);
-void TextLargeCentered(int cx, int y, const char* text, uint16_t color);
-// The large font (16 x 32) at `scale` times its size, centred.
-void TextLargeScaledCentered(int cx, int y, const char* text, int scale, uint16_t color);
-// Knob-label font, 9 x 18.
-void TextLabelCentered(int cx, int y, const char* text, uint16_t color);
+void TextLargeCentered(int cx, int y, const char* text, uint16_t color, uint16_t background);
+void TextLargeScaledCentered(int cx, int y, const char* text, int scale, uint16_t color, uint16_t background);
+// Knob labels, 9 x 18 cells.
+void TextLabelCentered(int cx, int y, const char* text, uint16_t color, uint16_t background);
+// Small letters over a picture: no single colour to blend with, so these keep hard edges.
+void TextSmallOnPicture(int cx, int y, const char* text, uint16_t color);
 
 /** Start the touch panel (GT911). Call after Init() succeeds. False if it does not answer. */
 bool TouchStart();
