@@ -75,6 +75,21 @@ Supports are needed under the flanges and under the tab overhangs. Largest piece
 - Jack hole height differs between the Case drawing and the 3D page (31 mm vs 23 mm above the base).
 - Printed mock-up still to test: fit of the switches, posts and screen frame.
 
+## Proposed back panel: jacks on the PCB (2026-12-23, not in the steel files yet)
+
+Anthony wants the back jacks and the power socket on the circuit boards instead of on wires. `cad/build_back_panel.py` holds the layout, checks
+the clearances and makes two flat strips to print (`printed/back_panel_test/`). Every size there marked ESTIMATE is still to be measured.
+
+- Two boards. **Main** (100 x 100 mm): guitar in x = 40, foot pedal x = 80, amp out x = 120, the Seed and the input buffer. **Power** (44 x 37 mm): USB-C
+  at x = 300, with a battery version possible later in the same outline. One 5 V cable joins them.
+- Screw-cap USB (firmware updates) x = 200, on a lead to the Seed's own USB socket. On/off toggle x = 262, wired to the power board.
+- All openings centred 22 mm up (was 31), so that the main board clears the screen.
+- Foot pedal between the two audio jacks, to keep input and output apart. Case earthed at one point, next to the guitar jack.
+- Jacks: Neutrik NMJ4HCD2 (in, out) and NMJ6HCD2 (foot pedal, stereo).
+- Tight spots: the main board's front edge under the screen (15 mm), its left edge under the left preset switch (about 6 mm), and what sticks
+  out behind the screen at its wiring end, which hasn't been measured.
+- Once the strips fit the real parts, move the holes in `build_case.py` and rebuild the steel files, drawing and test case.
+
 ## Rebuilding
 
 ```
