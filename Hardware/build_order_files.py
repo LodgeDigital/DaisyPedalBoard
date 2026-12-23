@@ -2,15 +2,17 @@
 """Makes the files JLCPCB needs for both boards: python3 build_order_files.py OUTPUT_FOLDER (needs KiCad 7).
 
 For each board: <board>_gerbers.zip (the board itself), <board>_bom.csv (which parts) and <board>_positions.csv (where they go).
-JLCPCB counts some parts' turns from a different start than KiCad does. TURN corrects the usual ones, from the list in
-https://github.com/matthewlai/JLCKicadTools; the rest must be looked at, one by one, in JLCPCB's preview before paying."""
+JLCPCB counts some parts' turns from a different start than KiCad does. TURN corrects those, as read off JLCPCB's own preview of the power board
+(2026-12-23): the published lists were wrong for these exact parts. SHIFT moves the USB socket, whose middle JLCPCB puts nearer its mouth.
+SOIC and CP_Elec still come from https://github.com/matthewlai/JLCKicadTools. Look at every part in the preview before paying."""
 import csv, glob, os, re, shutil, subprocess, sys, tempfile, zipfile
 import pcbnew
 import build_parts_list                                            # writes parts_list.csv, and stops if a part has no number
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAYERS = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,F.Silkscreen,B.Silkscreen,Edge.Cuts"
-TURN = [(r"^SOT-23", -90), (r"^SOIC-", 270), (r"^CP_Elec_", 180), (r"VQFN-24", 270), (r"^USB_C_Receptacle_HRO_TYPE-C-31-M-12", 180)]
+TURN = [(r"^SOT-23", 180), (r"^SOIC-", 270), (r"^CP_Elec_", 180), (r"^JST_XH_", 180)]
+SHIFT = {"USB_C_Receptacle_HRO_TYPE-C-31-M-12": (0, 1.41)}             # mm, for the socket at a turn of 180, mouth at the back edge
 
 out = os.path.abspath(sys.argv[1])
 os.makedirs(out, exist_ok=True)
@@ -42,6 +44,9 @@ for board in ("MainBoard", "PowerBoard"):
             if not f.GetAttributes() & pcbnew.FP_SMD:              # legs through the board: KiCad counts from leg 1, JLCPCB from the middle
                 xs, ys = zip(*((p.GetPosition().x, p.GetPosition().y) for p in f.Pads() if not legs or int(p.GetNumber()) in legs))
                 at = pcbnew.VECTOR2I((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
+            if name in SHIFT:
+                assert f.GetOrientationDegrees() == 180, ref
+                at = at + pcbnew.VECTOR2I(*(pcbnew.FromMM(v) for v in SHIFT[name]))
             wanted.remove(ref + letter)
             rows.append([ref + letter, f"{at.x / 1e6:.3f}mm", f"{-at.y / 1e6:.3f}mm", "Top", f"{(f.GetOrientationDegrees() + turn) % 360:g}"])
     assert not wanted, f"{board}: not on the board: {wanted}"
