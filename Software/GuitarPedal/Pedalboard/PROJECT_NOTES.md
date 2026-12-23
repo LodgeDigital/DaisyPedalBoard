@@ -14,7 +14,7 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
 - Five slots. Footswitch N toggles whichever effect sits in position N. The board starts with the preset called STANDARD (v0.14 below; the code calls it the Startup preset).
 - Default lineup (`LINEUP=0`, what STANDARD is first made from): Compressor, Overdrive, Metal, Delay, Reverb (Anthony, 2026-12-23). `LINEUP=1`: Overdrive, Boost, Chorus, Delay, Reverb.
   Boost goes after overdrive.
-- Plain 5 mm LEDs for V1 (red, yellow, white, blue, green for positions 1 to 5). Addressable LEDs may come later.
+- Plain 5 mm LEDs for V1, **all five red** (Anthony, 2026-12-23; the breadboard list of five colours is history). Addressable LEDs may come later.
 - Controls on the real pedal: the **touchscreen is the primary way to set up a preset** (lay out the up to five pedals in order, drag to
   reorder) and to set its knobs. No pots on the real pedal.
 - **No jog wheel (Anthony, 2026-12-22).** In use the touchscreen did everything it was for. Its place on the case, right of the screen, goes to a
@@ -35,6 +35,7 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
   and the body depth was checked and fits under the top with enough clearance. The exact calliper figures were not written down.
   Lug length, bracket size and lug spacing are still not measured (not needed for the bench build).
 - Enclosure: see Hardware/Enclosure/README.md.
+- Main board circuit: draft 0.1 in Hardware/MainBoard (2026-12-23), not built. It needs firmware that sets D4 high to power the screen.
 - PCB later (JLCPCB, assembled). Keep microSD as a possible upgrade (the display plan currently uses pins D1 to D3, so a card would need other pins).
 
 ## Pin map (flashed and verified on the bench)
