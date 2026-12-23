@@ -29,6 +29,7 @@ class QSPIHandle { // erased bytes read 0xFF, and writing can only clear bits, a
 #include "../preset_store.cpp"
 #include "../set_store.cpp"
 #include "../settings_store.cpp"
+#include "../last_preset.cpp"
 #include "../screen_text.cpp"
 #include "../inflate.cpp"
 #include "../build_date.cpp"
@@ -355,6 +356,58 @@ static void TestSwitches() {
         run(false, false, 20001 + i * 2, 20002 + i * 2);
     }
     CHECK(collect() == std::string(32, '>'), "far too many: the extra ones are dropped");
+}
+
+// The Startup preset, and the last preset used.
+static void TestStartup(SlotBoard &board) {
+    static daisy::QSPIHandle chip;
+    preset_store::Init(&chip);
+    last_preset::Init(&chip);
+    CHECK(preset_store::Startup() == -1 && last_preset::Id() == -1, "a new chip has neither");
+    preset_store::Add(board, "FIRST");
+    CHECK(preset_store::Add(board, preset_store::kStartupName) == 1 && preset_store::Startup() == 1, "found after the older presets");
+    CHECK(preset_store::Delete(0) && preset_store::Startup() == 0, "and when they go");
+    preset_store::Add(board, "SONG");
+
+    PedalView view;
+    view.OpenPresets(board, 0);
+    view.EditPreset(0);
+    Shot("edit_startup");
+    CHECK(view.PresetsHitAt(200, 200) == PedalView::kPresetNone && view.PresetsHitAt(1100, 200) == PedalView::kPresetNone &&
+              view.PresetsHitAt(640, 200) == PedalView::kPresetReplace,
+          "Startup can only be replaced");
+    view.EditPreset(1);
+    CHECK(view.PresetsHitAt(1100, 200) == PedalView::kPresetDelete, "the others as before");
+    view.ClosePresets(board);
+
+    const std::vector<uint8_t> before = chip.mem;
+    for (int i = 0; i < 3000; i++) { // the sector fills up and is erased more than once
+        const int id = i % 7 == 0 ? 255 : i % 200;
+        last_preset::Remember(id);
+        last_preset::Remember(id);
+        if (i % 97 == 0) {
+            last_preset::Init(&chip); // switched off and on
+        }
+        CHECK(last_preset::Id() == id, "remembered");
+    }
+    int changed = 0;
+    for (uint32_t a = 0; a < chip.mem.size(); a++) {
+        changed += chip.mem[a] != before[a] && (a < 0x7B1000 || a >= 0x7B2000);
+    }
+    CHECK(changed == 0, "nothing else in the chip is touched");
+    last_preset::Remember(5);
+    const uint32_t half = 0x4C50FFFF; // the power went while this was being written
+    for (uint32_t a = 0x7B1000; a < 0x7B2000; a += 4) {
+        if (*(uint32_t *)&chip.mem[a] == 0xFFFFFFFF) {
+            memcpy(&chip.mem[a], &half, 4);
+            break;
+        }
+    }
+    last_preset::Init(&chip);
+    CHECK(last_preset::Id() == 5, "half an entry is passed over");
+    last_preset::Remember(6);
+    last_preset::Init(&chip);
+    CHECK(last_preset::Id() == 6, "and the next one goes after it");
 }
 
 // 200 songs saved: finding one by typing part of its name.
@@ -725,6 +778,7 @@ int main(int argc, char **argv) {
     CHECK(view.PresetsHitAt(100, 100) == 252 && view.PresetsHitAt(900, 200) == PedalView::kPresetNone, "last page is part full");
     TestTuner(view, board);
     TestSets(view, board, flash);
+    TestStartup(board);
     TestSearch(board);
     CHECK(screen::s_outside == 0, "nothing is drawn off the screen");
     if (g_failures == 0) {

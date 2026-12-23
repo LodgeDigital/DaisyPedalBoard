@@ -11,8 +11,8 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
 ## Decisions
 
 - Whole pedal runs on **5 V (USB-C)**, not 9 V.
-- Five slots. Footswitch N toggles whichever effect sits in position N. All effects start off. Nothing is saved across power cycles yet.
-- Default lineup (`LINEUP=0`): Compressor, Overdrive, Chorus, Delay, Reverb. `LINEUP=1`: Overdrive, Boost, Chorus, Delay, Reverb.
+- Five slots. Footswitch N toggles whichever effect sits in position N. The board starts with the Startup preset (step 14 below).
+- Default lineup (`LINEUP=0`, what Startup is first made from): Compressor, Overdrive, Metal, Delay, Reverb (Anthony, 2026-12-23). `LINEUP=1`: Overdrive, Boost, Chorus, Delay, Reverb.
   Boost goes after overdrive.
 - Plain 5 mm LEDs for V1 (red, yellow, white, blue, green for positions 1 to 5). Addressable LEDs may come later.
 - Controls on the real pedal: the **touchscreen is the primary way to set up a preset** (lay out the up to five pedals in order, drag to
@@ -387,7 +387,7 @@ Ask before downloading files or widening network access. Personal projects stay 
 
 
 ## Lineups for bench testing (build with `make PEDALBOARD=1 LINEUP=n`)
-- 0 (default): Compressor, Overdrive, Chorus, Delay, Reverb
+- 0 (default): Compressor, Overdrive, Metal, Delay, Reverb
 - 1: Overdrive, Boost, Chorus, Delay, Reverb
 - 2: Overdrive, Metal, Chorus, Delay, Reverb (Metal Zone style test)
 - 3: Phaser, Flanger, Chorus, Metal, Reverb (modulation comparison; flanger depth 0.7 / feedback 0.6, phaser feedback 0.5 so they are easy to hear)
@@ -445,10 +445,26 @@ Each .bin contains the ones before it. Flash in this order: pedalboard_tuner_v1,
    blinks: 1 busy or not there, 2 registers don't read back, 3 stuck in its own restart, 4 picture memory doesn't start.
    **Bench, 2026-12-22 17:37: works.** Seed alone unplugged and plugged back in, screen left powered: 4 starts out of 4, no glitch. (Light 1 is also
    what blinks when the screen isn't plugged in.) The D4 load switch stays recommended for the PCB as a safety net.
-12. **pedalboard_step12_splash_update**: Anthony (2026-12-23): the 5 s hold worked but is replaced. The start-up picture has "Firmware v12  Update" at
+12. **pedalboard_step12_splash_update**: Anthony (2026-12-23): the 5 s hold worked but is replaced. The start-up picture has the firmware version and "Update" at
    the top right; a tap on Update opens the update page. The logo sits 12 px lower, centred in the space under that line. The picture stays
-   for 4 s instead of 3, and touch starts while it shows. The number is `kVersion` in build_date.cpp: raise it with every .bin.
+   for 4 s instead of 3, and touch starts while it shows.
 13. **pedalboard_step13_dedication**: "For Eli, from a very proud Dad" on the start-up picture is 40 px instead of 28 (Anthony, 2026-12-23).
+14. **v0.14** (`multi-borker-5000_v0.14.bin`): Anthony (2026-12-23). The board at switch-on is a preset called STARTUP, made at the first start (Comp, Overdrive,
+   Metal, Delay, Reverb, all off). It can be replaced (EDIT, REPLACE, or SAVE NEW with that name) but not renamed or deleted. It loads
+   before the sound starts, with its own knobs and on/off states. The first tap after switching on, if it is the left switch, goes to the
+   preset used last before the power went off (`last_preset`, flash 0x7B1000: a 4-byte entry per change, erased every 1024). Startup itself
+   doesn't count as last used, and knob changes that weren't saved are not remembered. A setlist that was running isn't resumed.
+
+### Firmware versions
+
+Anthony (2026-12-23) asked for a naming scheme, with v0.x while the pedal is in pre-production. Every .bin handed over gets its own number, never used twice:
+
+- **v0.15, v0.16, ...**: something new or changed. (v0.9 is followed by v0.10: the parts are whole numbers, not a decimal.)
+- **v0.14.1**: only a repair to v0.14.
+- **v1.0**: the finished pedal, when Anthony says so. After that v1.1 for something new, v1.0.1 for a repair.
+
+The file is called `multi-borker-5000_v0.14.bin`. The number is `kVersion` in build_date.cpp, and shows on the start-up picture and the
+update page. Steps 1 to 13 above count as v0.1 to v0.13; those files keep their old names (12 and 13 show "v12" and "v13" on the screen).
 
 Only one kind of preset: the songs / sounds split was dropped by Anthony (2026-12-22).
 The program now uses 93% of the 480 KB it has to fit in (the splash is 9% of that). If it runs out, move the splash into the flash chip.

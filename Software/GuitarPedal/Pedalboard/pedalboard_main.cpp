@@ -20,6 +20,7 @@
 #include "effect_menu.h"
 #include "expression_pedal.h"
 #include "pedal_view.h"
+#include "last_preset.h"
 #include "preset_store.h"
 #include "preset_switches.h"
 #include "set_store.h"
@@ -225,8 +226,9 @@ int main(void) {
     new (&tuner) Tuner();
     tuner.Init(sampleRate);
 
-    // Which five effects the board starts with. Build with `make PEDALBOARD=1 LINEUP=1` (or 2) for another lineup.
-    //   0: Compressor, Overdrive, Chorus, Delay, Reverb          (the default)
+    // Which five effects the Startup preset gets when it is first made; after that, the board starts with whatever
+    // is saved in it. Build with `make PEDALBOARD=1 LINEUP=1` (or 2) for another lineup.
+    //   0: Compressor, Overdrive, Metal, Delay, Reverb           (the default)
     //   1: Overdrive, Boost, Chorus, Delay, Reverb               (boost after the drive, for solos)
     //   3: Phaser, Flanger, Chorus, Metal, Reverb                (modulation comparison)
     //   2: Overdrive, Metal, Chorus, Delay, Reverb               (Metal Zone style test: the overdrive tightens, then metal)
@@ -266,7 +268,7 @@ int main(void) {
 #else
     startingEffects[0] = effect_menu::Find("Comp");
     startingEffects[1] = effect_menu::Find("Overdrive");
-    startingEffects[2] = effect_menu::Find("Chorus");
+    startingEffects[2] = effect_menu::Find("Metal");
     startingEffects[3] = effect_menu::Find("Delay");
     startingEffects[4] = effect_menu::Find("Reverb");
 #endif
@@ -307,9 +309,29 @@ int main(void) {
         }
     }
 
-    // Everything starts switched off, so powering up gives a clean sound.
-    board.Init(sampleRate, hardware.SupportsStereo(), startingEffects, 0);
-    board.SetTempo(120);
+    // The board starts with the Startup preset. At the very first start there is none yet: then it is made from
+    // the lineup above, with everything switched off, so that powering up gives a clean sound.
+    preset_store::Init(&hardware.seed.qspi);
+    last_preset::Init(&hardware.seed.qspi);
+    int startup = preset_store::Startup();
+    uint8_t startingMask = 0;
+    if (startup >= 0) {
+        preset_store::Lineup(*preset_store::Get(startup), startingEffects);
+        startingMask = preset_store::Get(startup)->enabledMask;
+    }
+    board.Init(sampleRate, hardware.SupportsStereo(), startingEffects, startingMask);
+    board.SetTempo(120); // changes the delays' knobs, so before the saved ones
+    if (startup >= 0) {
+        const preset_store::Preset &p = *preset_store::Get(startup);
+        for (int i = 0; i < SlotBoard::kSlotCount; i++) {
+            BaseEffectModule *effect = startingEffects[i];
+            for (int k = 0; effect != nullptr && k < p.paramCount[i] && k < effect->GetParameterCount(); k++) {
+                effect->SetParameterRaw(k, p.raw[i][k]);
+            }
+        }
+    } else {
+        startup = preset_store::Add(board, preset_store::kStartupName);
+    }
     board.BeginFadeIn(0.15f); // hide any power-up thump while the codec and analogue stage settle
 
     // CPU load report over USB serial (does not wait for a terminal to be open).
@@ -331,17 +353,21 @@ int main(void) {
     // Over 800 means little headroom; at 1000 the audio will crackle or drop out.
     PedalView view;
     view.SetPictureStore(&hardware.seed.qspi); // pictures are saved in flash and drawn only once
-    preset_store::Init(&hardware.seed.qspi);
     set_store::Init(&hardware.seed.qspi);
 
     // Presets. Each tap of a preset switch goes back or forward one: its name fills the screen at once
     // (keep tapping to skip on), and 1 s after the last tap the sound changes and the pedals come
-    // back. While a set list is running they step through that instead, stopping at each end. Holding
+    // back. The first tap after switching on, if it is the left one, goes to the preset used last before
+    // the power went off. While a set list is running they step through that instead, stopping at each end. Holding
     // either for 3 s opens the tuner; a tap of either, or of the screen, closes it.
     constexpr uint32_t kPresetSettleMs = 1000;
     constexpr uint32_t kNoPresetsShowMs = 1500;
     constexpr uint32_t kSetEndGuardMs = 500;
-    int currentPreset = -1, pendingPreset = -1;
+    int currentPreset = startup, pendingPreset = -1;
+    if (startup >= 0) {
+        view.SetPresetName(startup, preset_store::Get(startup)->name);
+    }
+    bool offerLast = true; // since switching on, only Startup has been on the board: the left switch goes to the last preset used
     int pendingSong = -1; // the song pendingPreset belongs to, with a set list running
     uint32_t lastPresetStep = 0, overlayHideAt = 0, setEndShownAt = 0;
     auto applyPreset = [&](int index) {
@@ -380,7 +406,7 @@ int main(void) {
     //    RESET drops them all. DONE puts them on the board in that order, fewer than five spread out with
     //    gaps (pedals already on keep their on/off state, new ones start off); CANCEL
     //    leaves the board as it was;
-    //  - hold a finger on the preset name (top left) for 5 s: the page for putting new firmware on;
+    //  - tap Update on the start-up picture: the page for putting new firmware on;
     //  - touch one card and lift off over another: move that pedal there (the others slide along).
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
     // If the panel stops answering (I2C errors), touch is restarted rather than left dead.
@@ -786,15 +812,17 @@ int main(void) {
                                 } else {
                                     snprintf(name, sizeof(name), "PRESET %d", preset_store::Count() + 1);
                                 }
-                                const int saved = preset_store::Add(board, name);
+                                // Called STARTUP: it goes over the one there is.
+                                const int startup = preset_store::IsStartupName(name) ? preset_store::Startup() : -1;
+                                const int saved = startup < 0 ? preset_store::Add(board, name) : (preset_store::Replace(startup, board) ? startup : -1);
                                 if (saved >= 0) {
                                     currentPreset = saved;
                                     view.SetPresetName(saved, name);
                                 }
                                 view.ClosePresets(board);
                             } else {
-                                // An empty name keeps the one it had.
-                                if (typed[0] != 0 && preset_store::Rename(naming, typed) && naming == currentPreset) {
+                                // An empty name keeps the one it had, and there is only one STARTUP.
+                                if (typed[0] != 0 && !preset_store::IsStartupName(typed) && preset_store::Rename(naming, typed) && naming == currentPreset) {
                                     view.SetPresetName(currentPreset, typed);
                                 }
                                 view.EditPreset(-1); // closes the keyboard too
@@ -947,7 +975,12 @@ int main(void) {
             char heading[40];
             const set_store::SetList *set = set_store::Get(set_store::Running());
             const int presetCount = preset_store::Count();
-            if (set != nullptr) {
+            const int last = offerLast && step < 0 && set == nullptr ? preset_store::IndexOf(last_preset::Id()) : -1;
+            offerLast = false;
+            if (last >= 0) {
+                pendingPreset = last;
+                snprintf(heading, sizeof(heading), "LAST USED");
+            } else if (set != nullptr) {
                 const int to = (pendingSong >= 0 ? pendingSong : set_store::Song()) + step;
                 if (to >= set->count) {
                     if (pendingPreset >= 0) { // songs were skipped quickly: the last one loads now
@@ -1013,6 +1046,12 @@ int main(void) {
                 overlayHideAt = 0;
                 view.HidePresetName(board);
             }
+        }
+
+        // Whatever way a preset came onto the board. (Startup doesn't count: it is there every time.)
+        if (const preset_store::Preset *p = preset_store::Get(currentPreset); p != nullptr && !preset_store::IsStartupName(p->name)) {
+            last_preset::Remember(preset_store::IdOf(currentPreset));
+            offerLast = false;
         }
 
         if (footPedal.Settled() && wah != nullptr) {

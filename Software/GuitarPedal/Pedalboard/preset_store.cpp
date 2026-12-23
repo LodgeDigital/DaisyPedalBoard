@@ -2,6 +2,7 @@
 #include "effect_menu.h"
 #include "flash_list.h"
 #include <stdio.h>
+#include <string.h>
 
 namespace bkshepherd {
 namespace preset_store {
@@ -66,6 +67,17 @@ bool Rename(int index, const char *name) {
     memcpy(&s_buffer, old, sizeof(s_buffer));
     snprintf(s_buffer.name, sizeof(s_buffer.name), "%s", name);
     return s_list.Replace(index, s_buffer);
+}
+
+bool IsStartupName(const char *name) { return strcmp(name, kStartupName) == 0; }
+
+int Startup() {
+    for (int i = 0; i < Count(); i++) {
+        if (IsStartupName(Get(i)->name)) {
+            return i;
+        }
+    }
+    return -1;
 }
 
 bool Delete(int index) { return s_list.Delete(index); }

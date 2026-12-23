@@ -1242,8 +1242,15 @@ void PedalView::DrawPresetEdit() {
         }
     }
     screen::Text(kMargin, 80, text, 1, screen::kGrey, screen::kBlack);
+    const bool startup = preset_store::IsStartupName(p->name);
+    if (startup) {
+        screen::TextCentered(screen::kWidth / 2, kEditY1 + 20, "These pedals are on the board whenever the power comes on.", 1, screen::kGrey, screen::kBlack);
+    }
     for (int b = 0; b < kPresetCols; b++) {
         const EditButton &button = kEditButtons[b];
+        if (startup && button.action != kPresetReplace) {
+            continue; // always there, and always called that
+        }
         const bool confirm = m_presets.confirm == button.action;
         const int x0 = PresetTileX(b), x1 = x0 + kPresetTileW - 1, cx = (x0 + x1) / 2;
         screen::Fill(x0, kEditY0, x1, kEditY1, confirm ? kConfirmRed : kButton);
@@ -1354,8 +1361,13 @@ int PedalView::PresetsHitAt(int x, int y) const {
         return preset < preset_store::Count() ? kSetAdd + preset : kPresetNone;
     }
     if (editing) {
+        const preset_store::Preset *p = preset_store::Get(m_presets.editing);
+        const bool startup = p != nullptr && preset_store::IsStartupName(p->name);
         for (int b = 0; b < kPresetCols; b++) {
             const int x0 = PresetTileX(b);
+            if (startup && kEditButtons[b].action != kPresetReplace) {
+                continue;
+            }
             if (x >= x0 && x < x0 + kPresetTileW && y >= kEditY0 && y <= kEditY1) {
                 return kEditButtons[b].action;
             }

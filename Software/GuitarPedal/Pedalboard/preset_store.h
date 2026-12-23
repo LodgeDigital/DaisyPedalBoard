@@ -53,6 +53,13 @@ bool Rename(int index, const char *name);
 /** Remove preset `index`; the ones after it move up a number. False if there is no such preset. */
 bool Delete(int index);
 
+/** The preset that is on the board when the pedal is switched on. It is always there: made at the first start, and it
+    can be replaced but not renamed or deleted. Known by its name. */
+constexpr const char *kStartupName = "STARTUP";
+bool IsStartupName(const char *name);
+/** Its index, or -1 if it isn't there yet. */
+int Startup();
+
 /** The pedals of a preset (nullptr where a slot is empty or the effect no longer exists). */
 void Lineup(const Preset &preset, BaseEffectModule *out[SlotBoard::kSlotCount]);
 
