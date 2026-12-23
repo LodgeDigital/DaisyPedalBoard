@@ -29,7 +29,11 @@ board.outline(W, H)
 P("J1", 23, 3.68, 180); P("F1", 15.5, 11.5, 180); P("D1", 8.0, 11.5, 180)
 P("R1", 26.9, 11.5); P("R2", 21.0, 12.6, -90)
 # ---- charger: U1 with its coil and capacitors
-P("U1", 17, 23); P("C1", 12.2, 18.5, 90); P("C2", 14.9, 17.4, 90); P("C3", 18.6, 18.7); P("C7", 17.9, 16.0)
+charger = P("U1", 17, 23)
+for q in charger.Pads():  # KiCad draws the heat holes under the chip at 0.2 mm; JLCPCB charges about $10 more for any hole below 0.3
+    if 0 < q.GetDrillSize().x < mm(0.3):
+        q.SetDrillSize(pcbnew.VECTOR2I(mm(0.3), mm(0.3)))
+P("C1", 12.2, 18.5, 90); P("C2", 14.9, 17.4, 90); P("C3", 18.6, 18.7); P("C7", 17.9, 16.0)
 P("L1", 24.0, 19.0); P("C4", 24.0, 25.4, 90); P("C5", 26.6, 25.4, 90); P("C6", 21.3, 27.6, -90)
 P("R3", 14.0, 27.6, 180); P("R17", 10.3, 27.6, 180); P("R4", 14.0, 29.8, 180); P("R6", 17.2, 29.3, -90); P("R5", 14.0, 32.0)
 P("R13", 31.5, 11.5)
@@ -128,13 +132,13 @@ thin("Net-(U1-ILIM)", ("U1", 8), (16.25, 26.26), ("R3", 1)); thin("Net-(U1-ILIM)
 thin("Net-(U1-ICHG)", ("U1", 10), (17.25, 26.2), (15.9, 27.55), (15.9, 28.8), ("R4", 1))
 thin("PACK_TEMP", ("U1", 11), (17.75, 27.85), ("R6", 1), (16.9, 28.39), (16.15, 29.14), (16.15, 30.77), ("R5", 2))
 # ground straight down beside the chips' ground pins
-board.track("GND", [at("U1", 18), (19.9, 21.75)], 0.25); board.track("GND", [at("U1", 17), at("U1", 18)], 0.25); board.track("GND", [at("U1", 17), (17.8, 22.25)], 0.25); board.track("GND", [at("U1", 18), (17.8, 21.75)], 0.25); board.via("GND", 20.1, 21.75, 0.5, 0.25)
+board.track("GND", [at("U1", 18), (19.9, 21.75)], 0.25); board.track("GND", [at("U1", 17), at("U1", 18)], 0.25); board.track("GND", [at("U1", 17), (17.8, 22.25)], 0.25); board.track("GND", [at("U1", 18), (17.8, 21.75)], 0.25); board.via("GND", 20.1, 21.75, 0.5, 0.3)
 board.track("GND", [at("U1", 6), (16.3, 24.25)], 0.25); board.track("GND", [at("U1", 9), (16.75, 23.7)], 0.25)
 board.track("GND", [(38.6, 21.42), (38.2, 21.0), at("C11", 2)], 0.5)
 for x in (36.3, 37.4):  # none under C11, where the coil's track runs
     board.via("GND", x, 19.45); board.track("GND", [(x, 19.45), (x, 20.4)], 0.6)
 for x in (38.9, 39.6):
-    board.via("GND", x, 20.75, 0.5, 0.25); board.track("GND", [(x, 20.75), (x, 21.45)], 0.35)
+    board.via("GND", x, 20.75, 0.5, 0.3); board.track("GND", [(x, 20.75), (x, 21.45)], 0.35)
 left = []
 BIG = {"C4", "C5", "C6", "C8", "C9", "C12", "C13", "C14", "C2", "D1"}
 every = {r for r in net.parts}
