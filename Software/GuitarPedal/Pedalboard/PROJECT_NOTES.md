@@ -47,9 +47,10 @@ Seed with USB on the left: top row pins 40 to 21 left to right, bottom row pins 
 | Footswitches 1 to 5 | D19, D18, D17, D16, D15 = pins 26, 25, 24, 23, 22 (to ground, internal pull-ups) |
 | LEDs 1 to 5 | D28, D27, D26, D25, D24 = pins 35, 34, 33, 32, 31 (330 ohm resistors) |
 | Preset forward switch (right of the screen) | D0 pin 1 (to ground, internal pull-up) |
-| Preset back switch (left of the screen) | D23 pin 30 (to ground, internal pull-up; not yet bench-tested) |
+| Preset back switch (left of the screen) | D23 pin 30 (to ground, internal pull-up) |
 | Foot pedal | D21 (pin 28) |
-| Free | D4; D22 pin 29 |
+| New circuit board only | D4 (pin 5) switches the screen's power on; D22 (pin 29) reads the battery level; VIN (pin 39) takes 5 V. The firmware doesn't use D4 or D22 yet |
+| Picture of all 40 pins | `Hardware/MainBoard/seed_pinout.png`, drawn and checked against the board by `build_pinout.py` |
 | Ground rail | pin 40 |
 
 **Avoid D29 and D30 (pins 36 and 37) for outputs.** They did not drive an LED on the bench. Cause unknown, not being investigated.

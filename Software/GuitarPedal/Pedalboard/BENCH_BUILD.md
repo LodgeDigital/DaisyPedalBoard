@@ -51,7 +51,7 @@ the other leg on GND. No resistors are needed for the switches.
 | 4 | D16 | GND |
 | 5 | D15 | GND |
 
-The five switches use five neighbouring pins, D19 down to D15 (pins 26 to 22), so with the USB end on the left they read 1 to 5 left to right along the top row. D0 and D23 are the preset switches, and D1 to D4 are kept free for a possible microSD card.
+The five switches use five neighbouring pins, D19 down to D15 (pins 26 to 22), so with the USB end on the left they read 1 to 5 left to right along the top row. D0 and D23 are the preset switches. All 40 pins are in the picture `Hardware/MainBoard/seed_pinout.png`.
 
 ### LEDs
 
