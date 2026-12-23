@@ -34,7 +34,8 @@ At the estimated 0.8 A the pedal would play for roughly 6 hours on 7,800 mAh, an
 - The layout round L1 and L2 decides how quiet and cool the board is. It was compared with the example pictures in the two chips' datasheets
   (2026-12-23), and the main parts sit in the same order. C11 stands right beside U2, with the coil's track under it.
 - Check stock again on the day of ordering. On 2026-12-23 JLCPCB's pages listed the USB socket, both chips and the coils (C165948, C374063,
-  C915088, C408355). Both chips' pads match TI's drawings (RGE0024H, RWU0007A). The other parts have not been looked up yet.
+  C915088, C408355). Both chips' pads match TI's drawings (RGE0024H, RWU0007A). Every part now has a number, in `parts_list.csv` (written by `../build_parts_list.py`).
+- D1 is a one-way part. In the board maker's preview its marked end must be on the USB power side.
 - Measure the real current. First power-up on a bench supply with a current limit, before any battery is connected.
 - Choose the charge light's holder: its hole (8 mm) and place in the back panel are estimates.
 - Try it with the power bank Eli will take to gigs. A bank seen as a plain USB computer port gives only 500 mA, too little for the pedal alone.

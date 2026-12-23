@@ -50,6 +50,7 @@ check(all(where[("J5", p)] == "5V_SCREEN" for p in ("3", "4")), "screen power 3,
 
 print("-- power")
 check([where[("J4", str(n))] for n in (1, 2, 3, 4, 5)] == ["GND", "5V", "BATT_LEVEL", "5V", "GND"], "power plug is the same either way round")
+check(where[("D3", "1")] == "5V" and where[("D3", "2")] == "GND", "spike protector (one-way) has its marked end on 5 V")
 check(where[("U3", "1")] == "5V" and where[("U3", "6")] == "5V_SCREEN" and where[("U3", "2")] == "GND", "screen switch: 5 V in, screen out")
 check(where[("U3", "3")] == where[seed(phys(4))] and "GND" in through(("U3", "3")), "screen switch is worked by D4, and off until the Seed asks")
 check("5V" in through(seed(39)), "Seed VIN is fed from 5 V through its filter")

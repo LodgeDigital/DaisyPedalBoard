@@ -34,7 +34,7 @@ blocks below match the diagram. The rechargeable power board is separate: ../Pow
 ## Needs a firmware change
 
 Today's firmware never touches D4, so on this board the screen would stay dark. The firmware must set D4 high before it starts the
-screen, with the screen's signal wires held low until then. It does no harm on the breadboard, where D4 is not connected.
+screen, wait at least 20 ms (the screen's supply takes about 12 ms to come up), and hold the screen's signal wires low until then. It does no harm on the breadboard, where D4 is not connected.
 D22 reads half the battery's voltage (about 1.5 to 2.1 V) for a battery symbol on the screen. It reads zero when the pedal's
 switch is off, for example when only the laptop is plugged in, so the firmware can then leave the screen alone.
 
@@ -42,6 +42,10 @@ switch is off, for example when only the laptop is plugged in, so the firmware c
 
 - The real current of the Seed and the screen (0.8 A in total is an estimate).
 - Check that one of the bought 2-pin plugs fits a genuine JST B2B-XH-A socket.
-- Which parts JLCPCB stocks and fits. The Neutrik sockets may have to be soldered by hand.
+- Check stock again on the day of ordering, above all the ribbon header (XKB X9555WR-2x20, C2682225): only 121 on 2026-12-23. Its drawing matches the
+  board's holes and outline. Don't swap it for one with latching arms, such as C2906134: those are about 12 mm longer and 8 mm deeper.
+- `parts_list.csv` is the order list, written by `../build_parts_list.py`. It uses parts without a loading fee wherever that doesn't affect sound
+  or safety. The Neutrik sockets and the Seed's sockets aren't in it: solder them by hand.
+- D3 is a one-way part. In the board maker's preview its marked end must be on the 5 V side.
 - **The ribbon plug on the screen has no key.** Plugged in the wrong way round it would put 5 V on the touch chip, so it must only go on through the
   keyed window in the right-hand screen retainer.

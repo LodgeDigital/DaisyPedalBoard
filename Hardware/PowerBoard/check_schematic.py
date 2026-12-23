@@ -11,6 +11,7 @@ value = lambda r: float(re.match(r"[\d.]+", parts[r][0]).group(0)) * (1000 if "k
 
 print("-- power path")
 check(where[("F1", "1")] in at("J1", "A4", "B4", "A9", "B9") and at("F1", 2) == {"VBUS"}, "USB power goes through the fuse")
+check(at("D1", 1) == {"VBUS"} and at("D1", 2) == {"GND"}, "spike protector (one-way) has its marked end on USB power")
 check(at("U1", 24, 1) == {"VBUS"}, "fused USB power reaches the charger")
 check(len(at("U1", 19, 20) | at("L1", 1)) == 1 and at("L1", 2) == at("U1", 15, 16) == {"SYS"}, "charger's coil runs from SW to SYS")
 check(where[("F2", "1")] == where[("J2", "1")] and where[("Q1", "3")] == where[("F2", "2")], "battery + goes through its fuse to the transistor's drain")
@@ -33,12 +34,24 @@ div = value("R11") / value("R12")
 low, high = 0.585 * (1 + div * 0.99 / 1.01), 0.615 * (1 + div * 1.01 / 0.99)
 check(4.9 < low and high < 5.5, f"output {out:.2f} V, worst case {low:.2f} to {high:.2f} (the screen allows 4.8 to 5.5)")
 check(1.9 < 677 / r("U1", 10) < 2.1, f"charging current {677 / r('U1', 10):.2f} A")
-check(1.9 < 478 / r("U1", 8) < 2.1, f"most it takes from an unknown charger {478 / r('U1', 8):.2f} A")
+ilim = [x for x, p in nets[where[("U1", "8")]] if x[0] == "R"]
+both = 1 / sum(1 / value(x) for x in ilim)
+check(sorted(ilim) == ["R17", "R3"] and all(at(x, 2) == {"GND"} for x in ilim) and 1.9 < 478 / both < 2.1, f"most it takes from an unknown charger {478 / both:.2f} A")
 check(where[("U1", "12")].startswith("unconnected"), "VSET open: stops at 4.208 V, the safe choice for 4.2 V cells")
 rt1, rt2 = value("R5"), value("R6")
 share = lambda ntc: 100 / (1 + rt1 * (1 / rt2 + 1 / ntc))
 check(at("R5", 1) == at("U1", 22) and at("R5", 2) == at("U1", 11) == at("J6", 1) == {"PACK_TEMP"} and at("J6", 2) == {"GND"} and at("R6", 2) == {"GND"}, "temperature sensor network")
 check(40 < share(10000) < 70, f"sensor at 25 C reads {share(10000):.0f}% (charging allowed between about 34% and 73%)")
+def cut_off(percent):
+    """The sensor's resistance at which the TS pin reaches this share, then its temperature (103AT: 27.28k at 0 C, 10k at 25 C, 4.16k at 50 C, 3.02k at 60 C, 2.23k at 70 C)."""
+    import math
+    par = rt1 / (100 / percent - 1); ntc = 1 / (1 / par - 1 / rt2)
+    table = [(0, 27280), (10, 17960), (25, 10000), (40, 5827), (50, 4160), (60, 3020), (70, 2228)]
+    for (t0, r0), (t1, r1) in zip(table, table[1:]):
+        if ntc >= r1 or t1 == 70:
+            return t0 + (t1 - t0) * math.log(r0 / ntc) / math.log(r0 / r1)
+cold, warm, hot = cut_off(73.3), cut_off(44.7), cut_off(34.2)
+check(-1 < cold < 3 and 42 < warm < 48 and 57 < hot < 63, f"charging stops below {cold:.0f} C and above {hot:.0f} C, and stops at a lower voltage above {warm:.0f} C")
 check(share(1e12) > 74, f"no sensor reads {share(1e12):.0f}%, so no charging")
 check(at("U1", 9, 6) == {"GND"}, "charging allowed, and the pedal never feeds power back out of USB")
 check(at("U1", 3) == at("J1", "A6", "B6") and at("U1", 4) == at("J1", "A7", "B7"), "USB data pins reach the charger, not swapped")
