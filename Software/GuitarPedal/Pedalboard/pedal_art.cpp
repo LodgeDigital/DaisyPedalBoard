@@ -161,7 +161,7 @@ void CastShadow(Surface &s, Shape shape, const float box[4], float dx, float dy,
 
 int KnobX(int k, int count) { return kW / 2 + (int)((k - (count - 1) * 0.5f) * 58); }
 
-void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, uint16_t *out, float *scratch) {
+void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, bool expand, uint16_t *out, float *scratch) {
     Surface s;
     float *p = scratch;
     s.h = p, p += N;
@@ -329,6 +329,29 @@ void Render(uint8_t r8, uint8_t g8, uint8_t b8, int knobs, uint16_t *out, float 
         }
     }
 
+    // Expand button: a black domed push button in a chrome ring, the LED's twin (arrows added by Card).
+    if (expand) {
+        auto rim = [](float x, float y) { return Circle(x, y, kExpandX + 0.5f, kExpandY + 0.5f, kExpandR + 0.5f); };
+        const float box[4] = {kExpandX - kExpandR, kExpandY - kExpandR, kExpandX + kExpandR, kExpandY + kExpandR};
+        CastShadow(s, rim, box, 1.5f, 2.5f, 2, 0.65f, line);
+        const Area a = Around(box[0], box[1], box[2], box[3], 1);
+        for (int j = a.j0; j < a.j1; j++) {
+            for (int i = a.i0; i < a.i1; i++) {
+                const int k = j * SW + i;
+                const float d = rim(PX(i), PX(j));
+                if (d >= 0) {
+                    continue;
+                }
+                s.h[k] += 2 * S;
+                Paint(s, k, 170 / 255.f, 170 / 255.f, 176 / 255.f, 0.9f, 50);
+                if (d < -2.5f) {
+                    s.h[k] += Smooth((-d - 2.5f) / 3) * 5 * S - 1.5f * S;
+                    Paint(s, k, 30 / 255.f, 30 / 255.f, 33 / 255.f, 0.6f, 30);
+                }
+            }
+        }
+    }
+
     // Light it: normals from the height map, diffuse + gloss, ambient occlusion.
     const float lx = -0.45f, ly = -0.65f, lz = 0.62f;
     const float ll = sqrtf(lx * lx + ly * ly + lz * lz);
@@ -407,6 +430,30 @@ void Letter(uint16_t *card, const TextMask &m, int cx, int cy, uint16_t ink) {
     }
 }
 
+// Two arrows pointing away from each other, up right and down left, on the expand button.
+void DrawExpandArrows(uint16_t *card) {
+    constexpr int kSub = 4;
+    constexpr float kTip = 5.5f, kHead = 4.6f, kHalfLine = 0.85f;
+    for (int y = kExpandY - 7; y <= kExpandY + 7; y++) {
+        for (int x = kExpandX - 7; x <= kExpandX + 7; x++) {
+            int covered = 0;
+            for (int n = 0; n < kSub * kSub; n++) {
+                float u = x - kExpandX - 0.5f + (n % kSub + 0.5f) / kSub, v = kExpandY + 0.5f - y - (n / kSub + 0.5f) / kSub;
+                if (u + v < 0) { // the other arrow is the same one turned round
+                    u = -u;
+                    v = -v;
+                }
+                const bool head = u <= kTip && v <= kTip && u + v >= 2 * kTip - kHead;
+                const bool shaft = fabsf(u - v) <= kHalfLine * 1.414f && u + v >= 2 && u + v <= 2 * kTip - 1.5f;
+                covered += head || shaft ? 1 : 0;
+            }
+            uint16_t &c = card[y * kW + x];
+            const int r = c >> 11, g = (c >> 5) & 63, b = c & 31, all = kSub * kSub;
+            c = (uint16_t)(((r + (30 - r) * covered / all) << 11) | ((g + (61 - g) * covered / all) << 5) | (b + (30 - b) * covered / all));
+        }
+    }
+}
+
 } // namespace
 
 bool DrawName(uint16_t *card, const char *effectName) {
@@ -442,13 +489,16 @@ bool BodyFor(const char *effectName, uint8_t *r, uint8_t *g, uint8_t *b, bool *d
     return false;
 }
 
-bool Card(const char *effectName, int knobs, const char *const *labels, uint16_t *out, float *scratch) {
+bool Card(const char *effectName, int knobs, const char *const *labels, bool expand, uint16_t *out, float *scratch) {
     uint8_t r, g, b;
     bool dark;
     if (!BodyFor(effectName, &r, &g, &b, &dark)) {
         return false;
     }
-    Render(r, g, b, knobs, out, scratch);
+    Render(r, g, b, knobs, expand, out, scratch);
+    if (expand) {
+        DrawExpandArrows(out);
+    }
     DrawName(out, effectName);
     const uint16_t ink = dark ? 0x10A2 : 0xEF7D; // (20,20,20) or (240,240,240), as in the mockup
     for (int k = 0; k < knobs; k++) {

@@ -1,5 +1,5 @@
 <title>Pedalboard 3D model</title>
-<meta name="claude:search" content="Interactive 3D model of a DIY multi-effects guitar pedal: sloped steel case, five stomp switches, a sixth preset switch, a recessed touchscreen in a printed frame and rear jacks. Rotate and zoom, switch between views and lift the top panel to see inside. Built from the enclosure drawings.">
+<meta name="claude:search" content="Interactive 3D model of a DIY multi-effects guitar pedal: sloped steel case, five stomp switches, two preset switches, a recessed touchscreen in a printed frame and rear jacks. Rotate and zoom, switch between views and lift the top panel to see inside. Built from the enclosure drawings.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
 :root{
@@ -38,7 +38,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
 <div class="wrap">
   <div>
     <h1>Pedalboard, 3D model</h1>
-    <p class="sub">350 x 160 mm, sloped top, five stomp switches and a sixth preset switch. Drag to rotate, scroll or pinch to zoom, right-drag to pan.</p>
+    <p class="sub">350 x 160 mm, sloped top, five stomp switches and two preset switches. Drag to rotate, scroll or pinch to zoom, right-drag to pan.</p>
   </div>
   <div class="stage" id="stage"><div class="hint">Drawn to the dimensions on the enclosure drawings</div></div>
   <div class="bar">
@@ -65,7 +65,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
   </div>
   <div class="notes">
     <div><h2>Case</h2><p>Base sheet (1 mm) with the two side walls, and a wrap sheet (1.5 mm) for the front, sloped top and rear. Rear height 65 mm, front 35 mm, both including 5 mm feet.</p></div>
-    <div><h2>Panel</h2><p>Five switches at 70 mm pitch, preset switch left of the screen, jog wheel on the right. The screen sits in a printed bezel: a 2.5 mm flange on the steel, the glass 2.5 mm below the sheet, and two Z-shaped printed retainers underneath that hook under the steel so nothing can lift out or push through. The switches are drawn from measurements of the real ones, clamped between two nuts at a middle height: plunger top about 17 mm above the panel.</p></div>
+    <div><h2>Panel</h2><p>Five switches at 70 mm pitch, preset switches either side of the screen: back one on the left, forward one on the right. The screen sits in a printed bezel: a 2.5 mm flange on the steel, the glass 2.5 mm below the sheet, and two Z-shaped printed retainers underneath that hook under the steel so nothing can lift out or push through. The switches are drawn from measurements of the real ones, clamped between two nuts at a middle height: plunger top about 17 mm above the panel.</p></div>
     <div><h2>Inside</h2><p>Lift the top to see the switch bodies, the display board in its bezel with the two retainers, the rear jacks and a placeholder PCB with the Daisy Seed. Two orange printed posts stand on the base between the stomp switches and carry the top, with a foam pad on top; they work at any switch height. Switch body width and length and the lug length are still estimates. Wiring is not drawn yet. Use Show fasteners and See-through case to follow the screws, and Underside to see the base and feet.</p></div>
   </div>
 </div>
@@ -216,7 +216,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
   panelShape.moveTo(0,0);panelShape.lineTo(W,0);panelShape.lineTo(W,-L);panelShape.lineTo(0,-L);panelShape.lineTo(0,0);
   function circleHole(x,z,r){var h=new THREE.Path();h.absarc(x,-sOf(z),r,0,Math.PI*2,true);panelShape.holes.push(h);}
   sw.forEach(function(x){circleHole(x,swZ,6.25);circleHole(x,ledZ,2.6);});
-  circleHole(26,49,6.25);circleHole(324,49,3.75);
+  circleHole(26,49,6.25);circleHole(324,49,6.25);
   (function(){var cx=scr.x,cy=-sOf(scr.z),w=115,h=39;var r=new THREE.Path();
     r.moveTo(cx-w,cy-h);r.lineTo(cx+w,cy-h);r.lineTo(cx+w,cy+h);r.lineTo(cx-w,cy+h);r.lineTo(cx-w,cy-h);panelShape.holes.push(r);})();
   var pg=new THREE.ExtrudeGeometry(panelShape,{depth:1.5,bevelEnabled:false});pg.rotateX(-Math.PI/2);pg.translate(0,-1.5,0);
@@ -239,7 +239,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
     [-4,4].forEach(function(dx){add(top,new THREE.BoxGeometry(2.4,7,.8),chrome,x+dx,TT-14.7-13.5-3.5,s);});
   }
   sw.forEach(function(x){stomp(x,swZ);});
-  stomp(26,49);
+  stomp(26,49);stomp(324,49);
 
   // Printed support posts between the stomp switches. They stand on the base and carry the underside of the
   // top, so they do not depend on how high the switches are set. A foam pad on top takes up the tolerances.
@@ -267,13 +267,6 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
     fast('post',root,new THREE.CylinderGeometry(3,3,1.7,20),px,4.15,swZ-11);
     fast('post',root,new THREE.CylinderGeometry(1.5,1.5,12,12),px,11,swZ-11);
   });
-
-  // jog knob
-  (function(){var s=sOf(49);
-    add(top,new THREE.CylinderGeometry(15,15,14,40),mat(0x0d0e10,.45,.35),324,7,s);
-    add(top,new THREE.CylinderGeometry(12,12,.4,40),mat(0x1a1c1f,.4,.3),324,14.1,s);
-    add(top,new THREE.CylinderGeometry(3.4,3.4,12,16),black,324,-6,s);
-  })();
 
   // LEDs, colour belongs to the position
   var ledCol=[0xe0392f,0xf2c200,0xf2f2f2,0x2f6fd6,0x3aa655];

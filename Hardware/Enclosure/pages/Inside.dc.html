@@ -15,7 +15,7 @@ svg text{font-family:Inter,system-ui,sans-serif}
 </helmet>
 <div style="position:relative;width:960px;height:1290px;box-sizing:border-box;background:#f4f2ee;color:#1d2024;font-family:Inter,system-ui,sans-serif;overflow:hidden">
   <h1 style="position:absolute;left:60px;top:18px;margin:0;font-size:22px;font-weight:700;letter-spacing:-0.01em">Inside the pedal <span style="font-weight:400;color:#3a4048">(an idea, not final)</span></h1>
-  <p style="position:absolute;left:60px;top:52px;width:840px;margin:0;font-size:14px;line-height:1.5;color:#3a4048">Looking down with the panel made see-through. Rear is at the top. The main circuit board lies flat in the base. The jacks are fitted in the rear wall and joined to the board by short leads, so no strain reaches the board. The screen, switches and jog wheel are mounted on the sloped panel above it.</p>
+  <p style="position:absolute;left:60px;top:52px;width:840px;margin:0;font-size:14px;line-height:1.5;color:#3a4048">Looking down with the panel made see-through. Rear is at the top. The main circuit board lies flat in the base. The jacks are fitted in the rear wall and joined to the board by short leads, so no strain reaches the board. The screen and switches are mounted on the sloped panel above it.</p>
 
   <svg style="position:absolute;left:60px;top:110px" width="840" height="384" viewBox="0 0 350 160">
     <rect x="0.5" y="0.5" width="349" height="159" rx="2.5" fill="#cfd3d8" stroke="#1d2024" stroke-width="1"/>
@@ -95,8 +95,7 @@ svg text{font-family:Inter,system-ui,sans-serif}
     </g>
 
     <circle cx="26" cy="49" r="8.5" fill="#c9ced3" stroke="#3b4046" stroke-width="0.8"/><circle cx="26" cy="49" r="4.5" fill="#9aa1a8" stroke="#3b4046" stroke-width="0.8"/>
-    <circle cx="324" cy="49" r="12" fill="#3b4046" stroke="#6d3fa0" stroke-width="1.2"/>
-    <text x="324" y="50.5" font-size="3.6" text-anchor="middle" fill="#fff" font-weight="600">JOG?</text>
+    <circle cx="324" cy="49" r="8.5" fill="#c9ced3" stroke="#3b4046" stroke-width="0.8"/><circle cx="324" cy="49" r="4.5" fill="#9aa1a8" stroke="#3b4046" stroke-width="0.8"/>
 
     <line x1="0.5" y1="0.5" x2="349.5" y2="0.5" stroke="#1d2024" stroke-width="1.6"/>
     <text x="175" y="151" font-size="3.8" text-anchor="middle" fill="#3a4048">Front edge (towards the player)</text>
@@ -106,7 +105,6 @@ svg text{font-family:Inter,system-ui,sans-serif}
     <div style="flex:1"><span style="display:inline-block;width:22px;height:4px;background:#e08a1e;vertical-align:middle;margin-right:6px"></span>Switch leads: two wires each, one short lead per switch to a plug on the board.</div>
     <div style="flex:1"><span style="display:inline-block;width:22px;height:0;border-top:3px dashed #1f5fbf;vertical-align:middle;margin-right:6px"></span>LED chain: one four-wire lead (power, ground, data) running along the LEDs in turn.</div>
     <div style="flex:1"><span style="display:inline-block;width:22px;height:4px;background:#6d7480;vertical-align:middle;margin-right:6px"></span>Grey: short leads from the rear-wall jacks to plugs on the board.</div>
-    <div style="flex:1"><span style="display:inline-block;width:22px;height:4px;background:#6d3fa0;vertical-align:middle;margin-right:6px"></span>Jog wheel (purple ring, optional until you have tested it): a five-wire lead to a plug on the board.</div>
   </div>
 
   <h2 style="position:absolute;left:60px;top:590px;margin:0;font-size:18px;font-weight:700">How power flows</h2>
@@ -175,8 +173,8 @@ svg text{font-family:Inter,system-ui,sans-serif}
       <text x="225" y="30">Input buffer</text>
       <text x="65" y="90">EXP jack</text>
       <text x="225" y="90">Divider to 3.3 V</text>
-      <text x="65" y="150">6 footswitches</text>
-      <text x="65" y="210">Jog wheel</text>
+      <text x="65" y="150">5 slot switches</text>
+      <text x="65" y="210">2 preset switches</text>
       <text x="585" y="30">Output stage</text>
       <text x="745" y="30">OUT jack</text>
       <text x="585" y="90">LED data driver</text>
@@ -188,8 +186,8 @@ svg text{font-family:Inter,system-ui,sans-serif}
     </g>
     <g fill="#cfd3d8" font-size="11.5" text-anchor="middle">
       <text x="405" y="124">runs the five effects,</text>
-      <text x="405" y="140">reads switches and</text>
-      <text x="405" y="156">jog wheel, draws the</text>
+      <text x="405" y="140">reads the switches</text>
+      <text x="405" y="156">and touch, draws the</text>
       <text x="405" y="172">screen, sets the LEDs</text>
     </g>
     <g stroke="#1d2024" stroke-width="1.6" fill="none" marker-end="url(#b)">

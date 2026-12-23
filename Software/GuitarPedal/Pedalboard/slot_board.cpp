@@ -3,7 +3,7 @@
 using namespace bkshepherd;
 
 SlotBoard::SlotBoard()
-    : m_standaloneCount(0), m_queueHead(0), m_queueTail(0), m_dip(Dip::Idle), m_masterGain(1.0f), m_toggleStep(1.0f), m_dipStep(1.0f), m_fadeInStep(1.0f), m_sampleRate(48000.0f), m_stereo(false) {
+    : m_standaloneCount(0), m_ringsOutCount(0), m_queueHead(0), m_queueTail(0), m_dip(Dip::Idle), m_masterGain(1.0f), m_toggleStep(1.0f), m_dipStep(1.0f), m_fadeInStep(1.0f), m_sampleRate(48000.0f), m_stereo(false) {
     for (int i = 0; i < kSlotCount; i++) {
         m_publishedEffect[i].store(nullptr);
         m_publishedEnabled[i].store(false);
@@ -12,6 +12,7 @@ SlotBoard::SlotBoard()
     m_publishedStandaloneActive.store(false);
     for (int i = 0; i < kMaxStandalone; i++) {
         m_standaloneList[i] = nullptr;
+        m_ringsOutList[i] = nullptr;
     }
 }
 
@@ -39,6 +40,37 @@ bool SlotBoard::IsRegisteredStandalone(const BaseEffectModule *effect) const {
         }
     }
     return false;
+}
+
+bool SlotBoard::SetRingsOut(const BaseEffectModule *effect) {
+    if (effect == nullptr) {
+        return false;
+    }
+    if (IsRegisteredRingsOut(effect)) {
+        return true;
+    }
+    if (m_ringsOutCount >= kMaxStandalone) {
+        return false;
+    }
+    m_ringsOutList[m_ringsOutCount++] = effect;
+    return true;
+}
+
+bool SlotBoard::IsRegisteredRingsOut(const BaseEffectModule *effect) const {
+    for (int i = 0; i < m_ringsOutCount; i++) {
+        if (m_ringsOutList[i] == effect) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Tells an effect it is on or off. One that is still ringing is told it is off only when it has finished:
+// some clear their echoes when switched on again, which would cut them short if that happens meanwhile.
+void SlotBoard::SwitchEffect(Slot &slot, bool on) {
+    if (on || !slot.ringing) {
+        slot.effect->SetEnabled(on);
+    }
 }
 
 bool SlotBoard::StandaloneIsOn() const {
@@ -77,6 +109,9 @@ void SlotBoard::Init(float sampleRate, bool stereo, BaseEffectModule *const effe
 
         m_slots[i].effect = effect;
         m_slots[i].standalone = IsRegisteredStandalone(effect);
+        m_slots[i].ringsOut = effect != nullptr && !m_slots[i].standalone && IsRegisteredRingsOut(effect);
+        m_slots[i].ringing = false;
+        m_slots[i].tailGain = 1.0f;
         m_slots[i].enabled = (effect != nullptr) && ((initiallyEnabled >> i) & 1u);
 
         // Only one standalone effect may start on; the first one wins.
@@ -150,7 +185,7 @@ void SlotBoard::Process(float inL, float inR, float &outL, float &outR) {
         if (s.standalone) {
             standaloneOn = standaloneOn || s.enabled;
             standaloneAudible += (s.fade > 0.0f) ? 1 : 0;
-        } else if (s.fade > 0.0f) {
+        } else if (s.fade > 0.0f || s.ringing) {
             normalAudible = true;
         }
     }
@@ -184,8 +219,12 @@ void SlotBoard::Process(float inL, float inR, float &outL, float &outR) {
             }
         }
 
-        // Fully bypassed: skip the effect entirely to save CPU. A delay or reverb tail
-        // is cut when the fade ends, the same as upstream's EffectChain.
+        if (slot.ringsOut) {
+            ProcessRingsOut(slot, standaloneOn, l, r);
+            continue;
+        }
+
+        // Fully bypassed: skip the effect entirely to save CPU.
         if (slot.fade <= 0.0f) {
             continue;
         }
@@ -216,6 +255,54 @@ void SlotBoard::Process(float inL, float inR, float &outL, float &outR) {
     Publish();
 }
 
+// An effect that rings out: the switch fades the guitar going in, and the effect is heard for as long as
+// it has something to say, on top of the dry sound.
+void SlotBoard::ProcessRingsOut(Slot &slot, bool standaloneOn, float &l, float &r) {
+    if (slot.fade > 0.0f) {
+        slot.ringing = true;
+        slot.offSamples = slot.quietSamples = 0;
+        if (slot.enabled && slot.tailGain < 1.0f) { // switched on again while its tail was being faded out
+            slot.tailGain = slot.tailGain + m_toggleStep < 1.0f ? slot.tailGain + m_toggleStep : 1.0f;
+        }
+    }
+    if (!slot.ringing) {
+        return;
+    }
+    float wetL;
+    float wetR;
+    if (m_stereo) {
+        slot.effect->ProcessStereo(l * slot.fade, r * slot.fade);
+        wetL = slot.effect->GetAudioLeft();
+        wetR = slot.effect->GetAudioRight();
+    } else {
+        slot.effect->ProcessMono(l * slot.fade);
+        wetL = slot.effect->GetAudioLeft();
+        wetR = wetL;
+    }
+    l += wetL * slot.tailGain - l * slot.fade;
+    r += wetR * slot.tailGain - r * slot.fade;
+    if (slot.fade > 0.0f) {
+        return;
+    }
+
+    // Off: has it died away?
+    const bool quiet = wetL < kTailQuiet && wetL > -kTailQuiet && wetR < kTailQuiet && wetR > -kTailQuiet;
+    slot.quietSamples = quiet ? slot.quietSamples + 1 : 0;
+    slot.offSamples++;
+    if (standaloneOn) {
+        slot.tailGain -= m_toggleStep; // out of the way quickly: the two may not run together
+    } else if ((float)slot.offSamples > kTailMaxSeconds * m_sampleRate) {
+        slot.tailGain -= 1.0f / (kTailFadeSeconds * m_sampleRate);
+    }
+    if (slot.tailGain <= 0.0f || (float)slot.quietSamples > kTailSilenceSeconds * m_sampleRate) {
+        slot.ringing = false;
+        slot.tailGain = 1.0f;
+        if (!slot.enabled) {
+            slot.effect->SetEnabled(false);
+        }
+    }
+}
+
 bool SlotBoard::ToggleSlot(int position) {
     if (position < 0 || position >= kSlotCount || m_slots[position].effect == nullptr) {
         return false;
@@ -240,7 +327,7 @@ bool SlotBoard::ToggleSlot(int position) {
     }
 
     slot.enabled = turningOn;
-    slot.effect->SetEnabled(slot.enabled);
+    SwitchEffect(slot, slot.enabled);
     return true;
 }
 
@@ -392,10 +479,10 @@ void SlotBoard::ApplyCommand(const Command &c) {
         if (slot.effect != nullptr) {
             slot.effect->SetEnabled(false);
         }
+        slot = Slot();
         slot.effect = c.effect;
         slot.standalone = IsRegisteredStandalone(c.effect);
-        slot.enabled = false;
-        slot.fade = 0.0f;
+        slot.ringsOut = !slot.standalone && IsRegisteredRingsOut(c.effect);
         if (slot.effect != nullptr) {
             slot.effect->SetEnabled(false);
         }
@@ -427,6 +514,7 @@ void SlotBoard::ApplyCommand(const Command &c) {
                 next[i] = Slot();
                 next[i].effect = effect;
                 next[i].standalone = IsRegisteredStandalone(effect);
+                next[i].ringsOut = !next[i].standalone && IsRegisteredRingsOut(effect);
                 effect->SetEnabled(false);
             }
         }
@@ -440,7 +528,7 @@ void SlotBoard::ApplyCommand(const Command &c) {
             if (c.setStates && m_slots[i].effect != nullptr) {
                 // A preset: on/off as saved (the fade carries on from where it was, so no click).
                 m_slots[i].enabled = (c.enabledMask >> i) & 1;
-                m_slots[i].effect->SetEnabled(m_slots[i].enabled);
+                SwitchEffect(m_slots[i], m_slots[i].enabled);
             }
         }
     }

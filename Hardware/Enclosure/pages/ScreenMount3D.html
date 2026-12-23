@@ -85,7 +85,7 @@ var steelG=addPart('steel','Steel top sheet (1.5 mm)',0x8e99a6,0);
   var W=350,D=100,s=new THREE.Shape();
   s.moveTo(-W/2,-D/2);s.lineTo(W/2,-D/2);s.lineTo(W/2,D/2);s.lineTo(-W/2,D/2);s.closePath();
   var h=new THREE.Path();h.moveTo(-115,-39);h.lineTo(-115,39);h.lineTo(115,39);h.lineTo(115,-39);h.closePath();s.holes.push(h);
-  [[-149,6.25],[149,3.75]].forEach(function(c){var p=new THREE.Path();p.absarc(c[0],0,c[1],0,Math.PI*2,true);s.holes.push(p);});
+  [[-149,6.25],[149,6.25]].forEach(function(c){var p=new THREE.Path();p.absarc(c[0],0,c[1],0,Math.PI*2,true);s.holes.push(p);});
   var g=new THREE.ExtrudeGeometry(s,{depth:1.5,bevelEnabled:false,curveSegments:32});
   g.rotateX(-Math.PI/2);g.translate(0,-1.5,0);
   var m=new THREE.Mesh(g,mat(0x8e99a6,{m:.5,r:.45}));edges(m);steelG.add(m);

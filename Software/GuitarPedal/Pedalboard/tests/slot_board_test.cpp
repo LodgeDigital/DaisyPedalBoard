@@ -1,6 +1,6 @@
 // Host-side tests for SlotBoard. Build and run with ./run_tests.sh
-#include "../jog_navigator.h"
 #include "../slot_board.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -219,60 +219,6 @@ static void test_queue_and_stereo() {
     NEAR(r, -0.5f, "stereo right passes through");
 }
 
-static void test_jog_navigator() {
-    MathEffect a(1, 0), b2(1, 0), c(1, 0), d(1, 0), e(1, 0);
-    BaseEffectModule *fx[5] = {&a, &b2, &c, &d, &e};
-    SlotBoard board;
-    board.Init(kSR, true, fx);
-    JogNavigator jog;
-    jog.Init(kSR);
-    const size_t blk = 48;
-
-    CHECK(!jog.IsAwake(), "selection starts asleep");
-    jog.Update(+1, false, blk, board);
-    CHECK(jog.IsAwake() && jog.Selected() == 0, "first turn only wakes the selection");
-    jog.Update(+1, false, blk, board);
-    jog.Update(+1, false, blk, board);
-    CHECK(jog.Selected() == 2, "turning moves the selection");
-    jog.Update(+1, false, blk, board);
-    jog.Update(+1, false, blk, board);
-    jog.Update(+1, false, blk, board);
-    CHECK(jog.Selected() == 4, "selection stops at the last slot");
-    jog.Update(-1, false, blk, board);
-    CHECK(jog.Selected() == 3, "and moves back");
-
-    // Press and turn carries the effect.
-    jog.Update(-1, true, blk, board);
-    CHECK(jog.Selected() == 2, "selection follows a carried effect");
-    runSettled(board, 0.0f);
-    CHECK(board.GetEffectAt(2) == &d && board.GetEffectAt(3) == &c, "pressed turn moved the effect from 3 to 2");
-
-    // Edge: pressed turn at the end of the row does nothing.
-    for (int i = 0; i < 4; i++) jog.Update(-1, false, blk, board);
-    CHECK(jog.Selected() == 0, "selection reaches the first slot");
-    jog.Update(-1, true, blk, board);
-    CHECK(jog.Selected() == 0 && !board.IsBusy(), "no move off the end of the row");
-
-    // LED flash only while awake and only on the selected slot.
-    bool sawHigh = false, sawLow = false;
-    for (int i = 0; i < 400; i++) {
-        jog.Update(0, false, blk, board);
-        float v = jog.LedLevel(0, 0.5f);
-        if (v == 1.0f) sawHigh = true;
-        if (v == 0.0f) sawLow = true;
-        NEAR(jog.LedLevel(3, 0.5f), 0.5f, "other LEDs keep their normal level");
-        if (!jog.IsAwake()) break;
-    }
-    CHECK(sawHigh && sawLow, "selected LED flashes while awake");
-    for (int i = 0; i < 4000 && jog.IsAwake(); i++) jog.Update(0, false, blk, board);
-    CHECK(!jog.IsAwake(), "selection falls asleep after about two seconds");
-    NEAR(jog.LedLevel(0, 0.5f), 0.5f, "asleep: LEDs show plain state");
-
-    // A pressed turn on a sleeping selection must not move anything.
-    jog.Update(+1, true, blk, board);
-    CHECK(jog.Selected() == 0 && !board.IsBusy(), "pressed turn on a sleeping selection only wakes it");
-}
-
 // ---- Standalone effects ----
 
 static void test_standalone_holds_the_chain() {
@@ -434,6 +380,122 @@ static void test_preset() {
     CHECK(b.GetEffectAt(3) == &a && !b.IsEnabled(3) && !a.IsEnabled(), "kept effect takes the preset's off state");
 }
 
+// One echo after another, `gap` samples apart, each `feedback` times the last; plus the dry sound. Clears
+// itself when switched on, as some of the real ones do.
+class EchoEffect : public BaseEffectModule {
+  public:
+    EchoEffect(int gap, float feedback) : m_line(gap, 0.0f), m_feedback(feedback) {}
+    void ProcessMono(float in) override {
+        processCalls++;
+        const float echo = m_line[m_at];
+        m_line[m_at] = in + echo * m_feedback;
+        m_at = (m_at + 1) % m_line.size();
+        m_audioLeft = m_audioRight = in + echo;
+    }
+    void SetEnabled(bool on) override {
+        if (on && !IsEnabled()) {
+            std::fill(m_line.begin(), m_line.end(), 0.0f);
+        }
+        BaseEffectModule::SetEnabled(on);
+    }
+    int processCalls = 0;
+
+  private:
+    std::vector<float> m_line;
+    size_t m_at = 0;
+    float m_feedback;
+};
+
+static float runPeak(SlotBoard &b, float in, float seconds) {
+    float l = 0, r = 0, peak = 0;
+    for (int i = 0; i < (int)(seconds * kSR); i++) {
+        b.Process(in, in, l, r);
+        peak = std::fmax(peak, std::fabs(l));
+    }
+    return peak;
+}
+
+static void test_tails_ring_out() {
+    EchoEffect echo(24000, 0.5f), forever(24000, 1.0f), cut(24000, 0.5f);
+    BaseEffectModule *fx[5] = {&echo, nullptr, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    CHECK(b.SetRingsOut(&echo) && b.SetRingsOut(&forever) && b.SetRingsOut(&echo) && !b.SetRingsOut(nullptr), "registered");
+    b.Init(kSR, false, fx);
+    b.ToggleSlot(0);
+    runPeak(b, 0.0f, 0.2f);
+    runPeak(b, 0.4f, 0.1f); // a short note
+    b.ToggleSlot(0);
+    NEAR(runPeak(b, 0.0f, 0.1f), 0.0f, "nothing until the first echo");
+    CHECK(!b.IsEnabled(0), "off");
+    NEAR(b.GetLedBrightness(0), 0.0f, "light out");
+    CHECK(runPeak(b, 0.0f, 0.5f) > 0.39f, "the echo still comes");
+    // New playing goes through dry and makes no new echo. (Let the second echo pass first.)
+    runPeak(b, 0.0f, 0.5f);
+    float l, r;
+    b.Process(0.25f, 0.25f, l, r);
+    CHECK(l >= 0.25f && l < 0.36f, "dry sound at full level under the tail");
+    CHECK(echo.IsEnabled(), "not told it is off while it rings");
+    runPeak(b, 0.0f, 12.0f);
+    CHECK(!echo.IsEnabled(), "told once it has died away");
+    const int calls = echo.processCalls;
+    runPeak(b, 0.1f, 0.5f);
+    CHECK(echo.processCalls == calls, "then costs nothing");
+
+    // Back on in the middle of its echoes: they carry on.
+    b.ToggleSlot(0);
+    runPeak(b, 0.0f, 0.2f);
+    runPeak(b, 0.4f, 0.1f);
+    b.ToggleSlot(0);
+    runPeak(b, 0.0f, 0.1f);
+    b.ToggleSlot(0);
+    CHECK(runPeak(b, 0.0f, 0.5f) > 0.39f, "switched on again: echoes not cleared");
+
+    // A preset that has it off, in another place: rings on there.
+    runPeak(b, 0.4f, 0.1f);
+    BaseEffectModule *moved[5] = {nullptr, nullptr, &echo, nullptr, nullptr};
+    b.RequestPreset(moved, 0);
+    runPeak(b, 0.0f, 0.1f);
+    CHECK(!b.IsEnabled(2) && runPeak(b, 0.0f, 0.6f) > 0.3f, "rings on through a preset change");
+
+    // An echo that never dies away is faded out in the end; the ordinary kind is cut as before.
+    BaseEffectModule *other[5] = {&forever, &cut, nullptr, nullptr, nullptr};
+    b.RequestPreset(other, 1);
+    runPeak(b, 0.0f, 0.2f);
+    runPeak(b, 0.4f, 0.1f);
+    b.ToggleSlot(0);
+    CHECK(runPeak(b, 0.0f, 14.0f) > 0.39f, "still going");
+    runPeak(b, 0.0f, 5.0f);
+    NEAR(runPeak(b, 0.0f, 1.0f), 0.0f, "faded out");
+    CHECK(!forever.IsEnabled(), "and off");
+    b.ToggleSlot(1);
+    runPeak(b, 0.0f, 0.2f);
+    runPeak(b, 0.4f, 0.1f);
+    b.ToggleSlot(1);
+    runPeak(b, 0.0f, 0.06f);
+    NEAR(runPeak(b, 0.0f, 1.0f), 0.0f, "not marked: cut when switched off");
+}
+
+// Switching an echo on and off never makes a jump bigger than the fade allows.
+static void test_tails_are_smooth() {
+    EchoEffect echo(9600, 0.6f);
+    BaseEffectModule *fx[5] = {&echo, nullptr, nullptr, nullptr, nullptr};
+    SlotBoard b;
+    b.SetRingsOut(&echo);
+    b.Init(kSR, false, fx);
+    float last = 0, worst = 0;
+    for (int i = 0; i < 48000 * 4; i++) {
+        if (i % 7000 == 3000) {
+            b.ToggleSlot(0);
+        }
+        const float in = 0.2f * std::sin(6.2831853f * 100.0f * i / kSR);
+        float l, r;
+        b.Process(in, in, l, r);
+        worst = std::fmax(worst, std::fabs(l - last));
+        last = l;
+    }
+    CHECK(worst < 0.02f, "no clicks");
+}
+
 int main() {
     test_series_order_and_move();
     test_move_insert_semantics();
@@ -443,7 +505,6 @@ int main() {
     test_startup_fade_in();
     test_assign_and_duplicates();
     test_queue_and_stereo();
-    test_jog_navigator();
     test_standalone_holds_the_chain();
     test_standalone_never_overlaps_and_is_smooth();
     test_only_one_standalone();
@@ -451,6 +512,8 @@ int main() {
     test_standalone_registration_limits();
     test_lineup();
     test_preset();
-    if (g_failures == 0) std::printf("All SlotBoard and JogNavigator tests passed\n");
+    test_tails_ring_out();
+    test_tails_are_smooth();
+    if (g_failures == 0) std::printf("All SlotBoard tests passed\n");
     return g_failures == 0 ? 0 : 1;
 }

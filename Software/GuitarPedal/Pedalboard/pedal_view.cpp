@@ -1,4 +1,5 @@
 #include "pedal_view.h"
+#include "build_date.h"
 #include "screen.h"
 #include "effect_menu.h"
 #include "pedal_art.h"
@@ -39,7 +40,7 @@ const Look kLooks[] = {
     {"CloudSeed", Rgb(180, 220, 255), true}, {"Pitch", Rgb(60, 60, 180), false},
     {"PolyOctave", Rgb(120, 0, 160), false}, {"SciFi", Rgb(0, 200, 150), true},
     {"Looper", Rgb(255, 90, 90), true},      {"Tuner", Rgb(80, 80, 80), false},
-    {"Metronome", Rgb(200, 160, 90), true},
+    {"Metronome", Rgb(200, 160, 90), true}, {"Wah", Rgb(120, 30, 45), false},
 };
 const Look kDefaultLook = {"", Rgb(160, 160, 160), true};
 
@@ -83,6 +84,7 @@ constexpr int kBandTop = 194;
 constexpr int kBandBottom = 246;
 constexpr int kPlateTop = 258;
 constexpr int kPlateBottom = 362;
+constexpr int kExpandW = 72, kExpandBottom = 110; // what counts as the expand button: this far from the right, down to here
 
 // Slider bar (over the title row)
 constexpr int kBarBottom = 62;
@@ -104,6 +106,10 @@ int KnobCount(BaseEffectModule *effect) {
     }
     const int n = effect->GetParameterCount();
     return n < PedalView::kKnobsPerCard ? n : PedalView::kKnobsPerCard;
+}
+
+bool HasMoreKnobs(BaseEffectModule *effect) {
+    return effect != nullptr && effect->GetParameterCount() > PedalView::kKnobsPerCard;
 }
 
 int KnobX(int position, int knob, int count) {
@@ -131,6 +137,7 @@ void KnobLabel(char *dst, size_t size, const char *name) {
         {"LFO Freq", "Rate"},    {"LFO Depth", "Depth"},   {"Feedback", "Fdbk"},    {"Osc Wave", "Shape"},
         {"Osc Freq", "Rate"},    {"Pattern", "Patt"},      {"Wet %", "Wet"},        {"Repeats", "Repeat"},
         {"Size(ms)", "Size"},    {"Semitone", "Semi"},     {"Crossfade", "XFade"},  {"Direction", "Dir"},
+        {"Position", "Pos"},
     };
     for (const auto &pair : kShort) {
         if (strcmp(name, pair[0]) == 0) {
@@ -220,14 +227,14 @@ bool EnsureArt(BaseEffectModule *effect) {
         return false;
     }
     const uint32_t t0 = daisy::System::GetNow();
-    const uint32_t key = ArtKey(effect->GetName(), count, labelPtrs);
+    const uint32_t key = ArtKey(effect->GetName(), count, labelPtrs) ^ (HasMoreKnobs(effect) ? 0x100u : 0u);
     const uint32_t offset = kFlashArtBase + (uint32_t)index * kFlashArtSlot;
     const uint16_t *pixels = s_artPixels;
     const uint32_t *tag = s_flash != nullptr ? (const uint32_t *)s_flash->GetData(offset + kArtBytes) : nullptr;
     if (tag != nullptr && tag[0] == kArtMagic && tag[1] == key) {
         pixels = (const uint16_t *)s_flash->GetData(offset); // read straight from the flash chip
     } else {
-        pedal_art::Card(effect->GetName(), count, labelPtrs, s_artPixels, s_artScratch);
+        pedal_art::Card(effect->GetName(), count, labelPtrs, HasMoreKnobs(effect), s_artPixels, s_artScratch);
         if (s_flash != nullptr) {
             // Save it for next time: erase the slot, write the pixels, then the tag (last, so a
             // power cut part way leaves no tag and the picture is simply drawn again).
@@ -389,7 +396,7 @@ void PedalView::DrawKnob(int position, BaseEffectModule *effect, bool enabled, i
     screen::FillCircle(px, py, 4, screen::kWhite);
 }
 
-void PedalView::DrawCard(int position, BaseEffectModule *effect, bool enabled, bool selected, int ringKnob) {
+void PedalView::DrawCard(int position, BaseEffectModule *effect, bool enabled, int ringKnob) {
     const int x0 = SlotX(position), x1 = x0 + kSlotW - 1, cx = (x0 + x1) / 2;
     const Look &look = LookFor(effect);
     // Real pedals don't dim when they're off (Anthony, 2026-12-21): only the LED shows on/off.
@@ -400,10 +407,6 @@ void PedalView::DrawCard(int position, BaseEffectModule *effect, bool enabled, b
     // Drawn off-screen and copied over in one go, so the change appears at once.
     screen::BeginOffscreen();
     screen::Fill(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, screen::kBlack);
-    // Jog wheel selection outline, in the gap around the card, only while the wheel is in use.
-    if (selected) {
-        screen::Frame(x0 - 6, kTop - 6, x1 + 6, kBottom + 6, 4, screen::kWhite);
-    }
     if (DrawArtCard(position, effect, enabled, ringKnob)) {
         screen::EndOffscreen(x0 - 6, kTop - 6, x1 + 6, kBottom + 6);
         return;
@@ -450,6 +453,8 @@ bool PedalView::PrepareArtStep() {
     }
     return false;
 }
+
+void PedalView::PrepareArt(SlotBoard &board, int position) { EnsureArt(board.GetEffectAt(position)); }
 
 void PedalView::SetPictureStore(daisy::QSPIHandle *flash) { s_flash = flash; }
 
@@ -513,7 +518,7 @@ void PedalView::DrawCpu(float cpuAvg) {
     // Whole percent only, and only when it changes: every redraw is a burst of SPI traffic,
     // which the breadboard wiring couples into the audio as a faint tick.
     m_cpuLast = cpuAvg;
-    if (m_picker.open || m_presets.open || m_overlay) {
+    if (m_picker.open || m_presets.open || m_overlay || m_knobPage) {
         return;
     }
     const int percent = (int)(cpuAvg * 100.0f + 0.5f);
@@ -584,9 +589,13 @@ void PedalView::DrawSliderValue() {
     m_slider.drawnValue = m_slider.value;
 }
 
-void PedalView::DrawAll(SlotBoard &board, int selected, float cpuAvg) {
+void PedalView::DrawAll(SlotBoard &board, float cpuAvg) {
     m_cpuLast = cpuAvg;
     m_cpuShown = -1;
+    if (m_knobPage) { // the screen went away with the page open, and the kept board with it
+        m_knobPage = false;
+        CloseSlider();
+    }
     screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
     if (m_slider.open) {
         DrawSliderBar();
@@ -596,13 +605,25 @@ void PedalView::DrawAll(SlotBoard &board, int selected, float cpuAvg) {
     for (Drawn &d : m_drawn) {
         d.valid = false;
     }
-    Update(board, selected);
+    Update(board);
     DrawCpu(cpuAvg);
 }
 
-void PedalView::Update(SlotBoard &board, int selected) {
+void PedalView::Update(SlotBoard &board) {
+    if (m_search.open && !m_overlay) {
+        DrawSearchStep();
+    }
     if (m_picker.open || m_presets.open || m_overlay) {
         return; // the picker, presets page or a preset name covers the board; closing it redraws it
+    }
+    if (m_knobPage) {
+        if (board.FindEffect(m_slider.effect) < 0) {
+            CloseKnobPage(board); // its pedal has left the board
+            return;
+        }
+        DrawSliderValue();
+        UpdateKnobPage();
+        return;
     }
     // A slider whose effect has left the board closes itself.
     if (m_slider.open && board.FindEffect(m_slider.effect) < 0) {
@@ -621,14 +642,12 @@ void PedalView::Update(SlotBoard &board, int selected) {
     for (int i = 0; i < SlotBoard::kSlotCount; i++) {
         BaseEffectModule *effect = board.GetEffectAt(i);
         const bool enabled = board.IsEnabled(i);
-        const bool isSelected = (i == selected);
         const int ringKnob = (m_slider.open && m_slider.effect == effect && effect != nullptr) ? m_slider.param : -1;
         Drawn &d = m_drawn[i];
-        if (!d.valid || d.effect != effect || d.enabled != enabled || d.selected != isSelected) {
-            DrawCard(i, effect, enabled, isSelected, ringKnob);
+        if (!d.valid || d.effect != effect || d.enabled != enabled) {
+            DrawCard(i, effect, enabled, ringKnob);
             d.effect = effect;
             d.enabled = enabled;
-            d.selected = isSelected;
             d.ringKnob = ringKnob;
             d.valid = true;
             continue;
@@ -741,7 +760,7 @@ void PedalView::DrawPickerTile(int tile) {
 void PedalView::OpenPicker(SlotBoard &board) {
     if (m_slider.open) {
         CloseSlider();
-        Update(board, -1); // put the top bar back before the board is saved
+        Update(board); // put the top bar back before the board is saved
     }
     while (PreparePickerStep()) {
         // Only right after start-up: finish the picture first (slow, once).
@@ -811,14 +830,14 @@ void PedalView::PickerLineup(BaseEffectModule *out[SlotBoard::kSlotCount]) const
     }
 }
 
-void PedalView::ClosePicker(SlotBoard &board, int selected) {
+void PedalView::ClosePicker(SlotBoard &board) {
     if (!m_picker.open) {
         return;
     }
     m_picker.open = false;
     // Put the saved board back; Update() then redraws only what changed.
     screen::CopyRect(kBoardSavePage, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
-    Update(board, selected);
+    Update(board);
 }
 
 int PedalView::PickerHitAt(int x, int y) const {
@@ -970,7 +989,7 @@ void PedalView::SetPresetName(int index, const char *name) {
     } else {
         snprintf(m_presetName, sizeof(m_presetName), "%s", name);
     }
-    if (!m_slider.open && !m_picker.open && !m_presets.open && !m_overlay && screen::Ready()) {
+    if (!m_slider.open && !m_knobPage && !m_picker.open && !m_presets.open && !m_overlay && screen::Ready()) {
         DrawTitle();
     }
 }
@@ -978,7 +997,7 @@ void PedalView::SetPresetName(int index, const char *name) {
 void PedalView::OpenPresets(SlotBoard &board, int current) {
     if (m_slider.open) {
         CloseSlider();
-        Update(board, -1);
+        Update(board);
     }
     m_presets.open = true;
     m_presets.current = current;
@@ -1018,7 +1037,7 @@ void PedalView::DrawPresetList() {
         screen::TextCentered(screen::kWidth / 2, 240, "Set up the pedals, then tap SAVE BOARD AS NEW.", 1, screen::kGrey, screen::kBlack);
         return;
     }
-    screen::Text(380, kPickBtnY0 + 12, "Tap to load", 1, screen::kGrey, screen::kBlack);
+    TopButton(kStopX0, kStopX1, "SEARCH", kButton, screen::kWhite);
     if (pages > 1) {
         char page[40];
         snprintf(page, sizeof(page), "PAGE %d/%d", m_presets.page + 1, pages);
@@ -1093,6 +1112,11 @@ void PedalView::DrawSetEdit() {
         screen::Fill(kMargin, y0, kMargin + kSetTileW - 1, y0 + kSetTileH - 1, kButton);
         snprintf(text, sizeof(text), "PRESETS PAGE %d/%d", m_presets.addPage + 1, PagesOf(presets));
         screen::TextCentered(kMargin + kSetTileW / 2, y0 + 17, text, 1, screen::kWhite, kButton);
+    }
+    if (presets > 0) {
+        const int x0 = kMargin + SetTileX(1), y0 = SetTileY(kSetRows);
+        screen::Fill(x0, y0, x0 + kSetTileW - 1, y0 + kSetTileH - 1, kButton);
+        screen::TextCentered(x0 + kSetTileW / 2, y0 + 17, "SEARCH", 1, screen::kWhite, kButton);
     }
     DrawSetSongs(true);
 }
@@ -1239,7 +1263,7 @@ void PedalView::NextPresetPage() {
 }
 
 void PedalView::EditPreset(int index) {
-    m_keyboard.open = false;
+    m_keyboard.open = m_search.open = false;
     if (index != m_presets.editing) {
         m_presets.addPage = m_presets.songPage = 0;
         m_presets.song = -1;
@@ -1258,15 +1282,15 @@ bool PedalView::ConfirmPresetAction(int action) {
     return false;
 }
 
-void PedalView::ClosePresets(SlotBoard &board, int selected) {
+void PedalView::ClosePresets(SlotBoard &board) {
     if (!m_presets.open) {
         return;
     }
     m_presets.open = false;
-    m_keyboard.open = false;
+    m_keyboard.open = m_search.open = false;
     screen::CopyRect(kBoardSavePage, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
     DrawTitle(); // the preset name in the top bar may have changed
-    Update(board, selected);
+    Update(board);
 }
 
 int PedalView::PresetsHitAt(int x, int y) const {
@@ -1296,6 +1320,9 @@ int PedalView::PresetsHitAt(int x, int y) const {
         if (!editing && x >= kSaveNewX0 - 8 && x <= kSaveNewX1 + 8) {
             return preset_store::Count() < preset_store::kMaxPresets ? kPresetSaveNew : kPresetNone;
         }
+        if (!editing && preset_store::Count() > 0 && x >= kStopX0 - 6 && x <= kStopX1 + 6) {
+            return kPresetSearch;
+        }
         if (!editing && PresetPages() > 1 && x >= kPageX0 - 8 && x <= kPageX1 + 8) {
             return kPresetNextPage;
         }
@@ -1311,7 +1338,10 @@ int PedalView::PresetsHitAt(int x, int y) const {
         const int column = dx / (kSetTileW + kPickGap), row = dy / (kSetTileH + kPickGap);
         if (row >= kSetRows) {
             if (!right) {
-                return column == 0 && PagesOf(preset_store::Count()) > 1 ? kSetPresetPage : kPresetNone;
+                if (column == 1) {
+                    return preset_store::Count() > 0 ? kPresetSearch : kPresetNone;
+                }
+                return PagesOf(preset_store::Count()) > 1 ? kSetPresetPage : kPresetNone;
             }
             static const int kButtons[4] = {kSetEarlier, kSetLater, kSetRemove, kSetSongPage};
             return kButtons[dx / (kSetButtonW + kPickGap)];
@@ -1448,10 +1478,214 @@ void PedalView::CloseKeyboard() {
     DrawPresets();
 }
 
+// ---------------------------------------------------------------- search
+
+namespace {
+// The same five rows on both sides: matches on the left, a half-width keyboard on the right.
+constexpr int kFoundX1 = 615;
+constexpr int kSmallKeysX0 = 648, kSmallKeyW = 56, kSmallKeyGap = 6, kSmallKeysW = 10 * kSmallKeyW + 9 * kSmallKeyGap;
+constexpr int kSmallSpaceX1 = 1010, kSmallDeleteX0 = 1018;
+int SmallKeyX0(int row) {
+    const int n = (int)strlen(kKeyRowText[row]);
+    return kSmallKeysX0 + (kSmallKeysW - (n * kSmallKeyW + (n - 1) * kSmallKeyGap)) / 2;
+}
+char UpperOf(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
+
+// How well a name fits what was typed: 0 = starts with it, 1 = one of its words does, 2 = has it
+// somewhere, -1 = not at all.
+int MatchRank(const char *name, const char *typed) {
+    int best = -1;
+    for (int at = 0; at == 0 || name[at - 1] != 0; at++) {
+        int n = 0;
+        while (typed[n] != 0 && UpperOf(name[at + n]) == UpperOf(typed[n])) {
+            n++;
+        }
+        if (typed[n] == 0) {
+            if (at == 0) {
+                return 0;
+            }
+            if (name[at - 1] == ' ') {
+                return 1;
+            }
+            best = 2;
+        }
+    }
+    return best;
+}
+
+bool NameBefore(const char *a, const char *b) {
+    while (*a != 0 && UpperOf(*a) == UpperOf(*b)) {
+        a++;
+        b++;
+    }
+    return UpperOf(*a) < UpperOf(*b);
+}
+} // namespace
+
+// Fill in the matches: best first, A to Z among equals. Nothing typed: every preset, A to Z.
+void PedalView::FindPresets() {
+    static uint8_t rank[preset_store::kMaxPresets]; // of each match, in the same order
+    m_search.count = m_search.page = 0;
+    for (int i = 0; i < preset_store::Count(); i++) {
+        const char *name = preset_store::Get(i)->name;
+        const int fits = MatchRank(name, m_search.text);
+        if (fits < 0) {
+            continue;
+        }
+        int at = m_search.count++;
+        while (at > 0 && (rank[at - 1] > fits || (rank[at - 1] == fits && NameBefore(name, preset_store::Get(m_search.found[at - 1])->name)))) {
+            rank[at] = rank[at - 1];
+            m_search.found[at] = m_search.found[at - 1];
+            at--;
+        }
+        rank[at] = (uint8_t)fits;
+        m_search.found[at] = (uint8_t)i;
+    }
+}
+
+// What a row shows: a preset (0..), -1 = nothing, -2 = no matches, -3 and below = the button for more.
+int PedalView::SearchRow(int row) const {
+    const bool more = m_search.count > kSearchRows;
+    if (more && row == kSearchRows - 1) {
+        return -3 - (m_search.count << 8) - m_search.page;
+    }
+    if (m_search.count == 0) {
+        return row == 0 ? -2 : -1;
+    }
+    const int i = m_search.page * (more ? kSearchRows - 1 : 0) + row;
+    return i < m_search.count ? m_search.found[i] : -1;
+}
+
+// Draw one row that has changed. False once they are all right.
+bool PedalView::DrawSearchStep() {
+    for (int row = 0; row < kSearchRows; row++) {
+        const int shows = SearchRow(row);
+        if (m_search.shown[row] == shows) {
+            continue;
+        }
+        m_search.shown[row] = shows;
+        const int x0 = kMargin, x1 = kFoundX1, y0 = KeyRowY0(row), y1 = y0 + kKeyH - 1;
+        char text[64];
+        screen::BeginOffscreen();
+        screen::Fill(x0, y0, x1, y1, shows >= 0 ? kPanel : (shows <= -3 ? kButton : screen::kBlack));
+        if (shows >= 0) {
+            const bool edit = m_presets.editing < 0;
+            Upper(text, sizeof(text), preset_store::Get(shows)->name);
+            const int right = edit ? x1 - kPresetEditW : x1;
+            FitText((x0 + right) / 2, y0 + kKeyH / 2, right - x0 - 20, text, screen::kWhite, kPanel);
+            if (edit) {
+                screen::Fill(right + 8, y0 + 6, x1 - 8, y1 - 6, kButton);
+                screen::TextCentered((right + x1) / 2, y0 + 18, "EDIT", 1, screen::kWhite, kButton);
+            }
+            if (edit && shows == m_presets.current) {
+                screen::Frame(x0, y0, x1, y1, 4, screen::kWhite);
+            }
+        } else if (shows <= -3) {
+            const int perPage = kSearchRows - 1;
+            snprintf(text, sizeof(text), "%d FOUND: PAGE %d/%d, TAP FOR MORE", m_search.count, m_search.page + 1,
+                     (m_search.count + perPage - 1) / perPage);
+            screen::TextCentered((x0 + x1) / 2, y0 + 18, text, 1, screen::kWhite, kButton);
+        } else if (shows == -2) {
+            screen::TextCentered((x0 + x1) / 2, y0 + 18, "NO PRESET WITH THAT IN ITS NAME", 1, screen::kGrey, screen::kBlack);
+        }
+        screen::EndOffscreen(x0, y0, x1, y1);
+        return true;
+    }
+    return false;
+}
+
+void PedalView::OpenSearch() {
+    m_search.open = true;
+    m_search.text[0] = 0;
+    for (int32_t &row : m_search.shown) {
+        row = -1; // blank
+    }
+    FindPresets();
+    screen::BeginOffscreen();
+    screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
+    TopButton(kResetX0, kResetX1, "CLEAR", kButton, screen::kWhite);
+    TopButton(kDoneBtnX0, kDoneBtnX1, "BACK", kButton, screen::kWhite);
+    for (int row = 0; row < kKeyRows; row++) {
+        for (int k = 0; kKeyRowText[row][k] != 0; k++) {
+            const int x0 = SmallKeyX0(row) + k * (kSmallKeyW + kSmallKeyGap), y0 = KeyRowY0(row);
+            screen::Fill(x0, y0, x0 + kSmallKeyW - 1, y0 + kKeyH - 1, kButton);
+            const char letter[2] = {kKeyRowText[row][k], 0};
+            screen::TextLargeCentered(x0 + kSmallKeyW / 2, y0 + (kKeyH - 32) / 2, letter, screen::kWhite, kButton);
+        }
+    }
+    screen::Fill(kSmallKeysX0, kSpaceY0, kSmallSpaceX1, kSpaceY0 + kKeyH - 1, kButton);
+    screen::TextCentered((kSmallKeysX0 + kSmallSpaceX1) / 2, kSpaceY0 + 18, "SPACE", 1, screen::kWhite, kButton);
+    screen::Fill(kSmallDeleteX0, kSpaceY0, kSmallKeysX0 + kSmallKeysW - 1, kSpaceY0 + kKeyH - 1, kButton);
+    screen::TextCentered((kSmallDeleteX0 + kSmallKeysX0 + kSmallKeysW) / 2, kSpaceY0 + 18, "DELETE", 1, screen::kWhite, kButton);
+    screen::EndOffscreen(0, 0, screen::kWidth - 1, screen::kHeight - 1);
+    DrawSearchText();
+}
+
+void PedalView::DrawSearchText() {
+    screen::Fill(0, 0, kResetX0 - 10, kPickBtnY1 + 10, screen::kBlack);
+    char shown[32];
+    snprintf(shown, sizeof(shown), m_search.text[0] != 0 ? "%s_" : "SEARCH PRESETS", m_search.text);
+    screen::Text(kMargin, kKbTextY, shown, 2, m_search.text[0] != 0 ? screen::kWhite : screen::kGrey, screen::kBlack);
+}
+
+int PedalView::SearchHitAt(int x, int y) const {
+    if (!m_search.open) {
+        return kSearchNone;
+    }
+    if (y <= kPickBtnY1 + 6) {
+        return x >= kDoneBtnX0 - 8 ? kSearchBack : (x >= kResetX0 - 8 ? kSearchClear : kSearchNone);
+    }
+    const int row = (y - kKeysY0 + kKeyGap / 2) / (kKeyH + kKeyGap);
+    if (y < kKeysY0 - kKeyGap / 2 || row >= kSearchRows) {
+        return kSearchNone;
+    }
+    if (x <= kFoundX1 + 8) {
+        const int shows = SearchRow(row);
+        if (shows < 0) {
+            return shows <= -3 ? kSearchMore : kSearchNone;
+        }
+        return m_presets.editing < 0 && x >= kFoundX1 - kPresetEditW ? kPresetEdit + shows : kSearchFound + shows;
+    }
+    if (row == kKeyRows) {
+        return x < kSmallKeysX0 - 4 ? kSearchNone : (x < kSmallDeleteX0 - 4 ? ' ' : kKeyDelete);
+    }
+    const int dx = x - SmallKeyX0(row) + kSmallKeyGap / 2, k = dx / (kSmallKeyW + kSmallKeyGap);
+    return dx >= 0 && k < (int)strlen(kKeyRowText[row]) ? kKeyRowText[row][k] : kSearchNone;
+}
+
+void PedalView::SearchPress(int hit) {
+    const int n = (int)strlen(m_search.text);
+    if (hit == kSearchMore) {
+        const int perPage = kSearchRows - 1;
+        m_search.page = (m_search.page + 1) % ((m_search.count + perPage - 1) / perPage);
+        return;
+    }
+    if (hit == kSearchClear) {
+        m_search.text[0] = 0;
+    } else if (hit == kKeyDelete) {
+        if (n > 0) {
+            m_search.text[n - 1] = 0;
+        }
+    } else if (hit >= ' ' && hit <= 'Z' && n < preset_store::kNameLength && !(hit == ' ' && n == 0)) {
+        m_search.text[n] = (char)hit;
+        m_search.text[n + 1] = 0;
+    } else {
+        return;
+    }
+    FindPresets();
+    DrawSearchText();
+}
+
+void PedalView::CloseSearch() {
+    m_search.open = false;
+    DrawPresets();
+}
+
 void PedalView::ShowPresetName(const char *heading, const char *name) {
     // Full screen, at once: big enough to read from standing height.
     m_overlay = true;
-    m_setEnd = false;
+    m_setEnd = m_tuner.shown = m_flashPage = false;
+    m_footStep = FootStep::None;
     screen::DrawToPage(1);
     screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
     if (heading != nullptr) {
@@ -1471,6 +1705,8 @@ void PedalView::ShowPresetName(const char *heading, const char *name) {
 
 void PedalView::ShowSetEnd() {
     m_overlay = m_setEnd = true;
+    m_tuner.shown = m_flashPage = false;
+    m_footStep = FootStep::None;
     screen::DrawToPage(1);
     screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
     if (const set_store::SetList *set = set_store::Get(set_store::Running())) {
@@ -1481,12 +1717,113 @@ void PedalView::ShowSetEnd() {
     screen::TextLargeScaledCentered(screen::kWidth / 2, 80, "END OF SETLIST", 3, screen::kWhite, screen::kBlack);
     screen::Fill(kEndRestartX0, kEndY0, kEndRestartX0 + kEndButtonW - 1, kEndY1, kButton);
     screen::TextLargeScaledCentered(kEndRestartX0 + kEndButtonW / 2, kEndY0 + 26, "RESTART SETLIST", 2, screen::kWhite, kButton);
-    screen::TextLargeCentered(kEndRestartX0 + kEndButtonW / 2, kEndY0 + 106, "Back to song 1", screen::kWhite, kButton);
+    screen::TextLargeCentered(kEndRestartX0 + kEndButtonW / 2, kEndY0 + 106, "Press the left button", screen::kWhite, kButton);
     screen::Fill(kEndExitX0, kEndY0, kEndExitX0 + kEndButtonW - 1, kEndY1, screen::kWhite);
     screen::TextLargeScaledCentered(kEndExitX0 + kEndButtonW / 2, kEndY0 + 26, "EXIT SETLIST", 2, screen::kBlack, screen::kWhite);
-    screen::TextLargeCentered(kEndExitX0 + kEndButtonW / 2, kEndY0 + 106, "Press the preset button", screen::kBlack, screen::kWhite);
+    screen::TextLargeCentered(kEndExitX0 + kEndButtonW / 2, kEndY0 + 106, "Press the right button", screen::kBlack, screen::kWhite);
     screen::DrawToPage(0);
     screen::CopyRect(1, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+}
+
+namespace {
+constexpr int kFootBarX0 = 90, kFootBarX1 = 1190, kFootBarY0 = 140, kFootBarY1 = 176;
+}
+
+void PedalView::ShowFootSetup(FootStep step) {
+    m_overlay = true;
+    m_setEnd = m_tuner.shown = m_flashPage = false;
+    m_footStep = step;
+    m_footBarX = -1;
+    const bool asking = step == FootStep::Heel || step == FootStep::Toe;
+    static const char *const kTitle[] = {"", "HEEL DOWN", "TOE DOWN", "PEDAL READY", "NO PEDAL FOUND"};
+    static const char *const kHelp[] = {"", "Rock the foot pedal right back, hold it there, and tap NEXT.",
+                                        "Now rock it right forward, hold it there, and tap NEXT.", "Move it and the wah follows.",
+                                        "It didn't seem to move. Check its lead is pushed right in, then try again."};
+    screen::DrawToPage(1);
+    screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
+    screen::TextLargeScaledCentered(screen::kWidth / 2, 14, kTitle[(int)step], 2, screen::kWhite, screen::kBlack);
+    screen::TextCentered(screen::kWidth / 2, 96, kHelp[(int)step], 1, screen::kWhite, screen::kBlack);
+    if (step != FootStep::NoPedal) {
+        screen::Fill(kFootBarX0, kFootBarY0, kFootBarX1, kFootBarY1, screen::kDarkGrey);
+    }
+    if (step != FootStep::Done) {
+        screen::Fill(kEndRestartX0, kEndY0, kEndRestartX0 + kEndButtonW - 1, kEndY1, kButton);
+        screen::TextLargeScaledCentered(kEndRestartX0 + kEndButtonW / 2, kEndY0 + 48, "CANCEL", 2, screen::kWhite, kButton);
+    }
+    screen::Fill(kEndExitX0, kEndY0, kEndExitX0 + kEndButtonW - 1, kEndY1, screen::kWhite);
+    screen::TextLargeScaledCentered(kEndExitX0 + kEndButtonW / 2, kEndY0 + 48, asking ? "NEXT" : (step == FootStep::Done ? "DONE" : "TRY AGAIN"), 2,
+                                    screen::kBlack, screen::kWhite);
+    screen::DrawToPage(0);
+    screen::CopyRect(1, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+}
+
+void PedalView::UpdateFootSetup(float reading) {
+    if (FootSetup() == FootStep::None || m_footStep == FootStep::NoPedal) {
+        return;
+    }
+    const int x = kFootBarX0 + (int)(Clamp01(reading) * (kFootBarX1 - kFootBarX0));
+    const int from = m_footBarX < 0 ? kFootBarX0 : m_footBarX;
+    if (m_footBarX >= 0 && x - from < 6 && from - x < 6) {
+        return;
+    }
+    if (x >= from) {
+        screen::Fill(from, kFootBarY0, x, kFootBarY1, kLedOn);
+    } else {
+        screen::Fill(x + 1, kFootBarY0, from, kFootBarY1, screen::kDarkGrey);
+    }
+    m_footBarX = x;
+}
+
+int PedalView::FootSetupHitAt(int x, int y) const {
+    if (FootSetup() == FootStep::None || y < kEndY0) {
+        return kPresetNone;
+    }
+    if (x >= kEndExitX0) {
+        return kFootNext;
+    }
+    return m_footStep != FootStep::Done && x < kEndRestartX0 + kEndButtonW ? kFootCancel : kPresetNone;
+}
+
+void PedalView::ShowFlashPage(bool ready) {
+    m_overlay = m_flashPage = true;
+    m_footStep = FootStep::None;
+    m_setEnd = m_tuner.shown = false;
+    screen::DrawToPage(1);
+    screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
+    if (ready) {
+        screen::TextLargeScaledCentered(screen::kWidth / 2, 110, "READY FOR NEW FIRMWARE", 2, screen::kWhite, screen::kBlack);
+        screen::TextLargeCentered(screen::kWidth / 2, 220, "Send the .bin from the computer now", screen::kWhite, screen::kBlack);
+        screen::TextCentered(screen::kWidth / 2, 280, "Changed your mind? Switch the power off and on again.", 1, screen::kGrey, screen::kBlack);
+    } else {
+        screen::Text(kMargin, 14, "UPDATE FIRMWARE", 2, screen::kWhite, screen::kBlack);
+        char built[48];
+        snprintf(built, sizeof(built), "NOW V%s, BUILT %s", kVersion, kBuildDate);
+        screen::Text(screen::kWidth - kMargin - screen::TextWidth(built, 1), 24, built, 1, screen::kGrey, screen::kBlack);
+        static const char *const kSteps[] = {
+            "1. Connect the computer to the pedal's FLASH socket.",
+            "2. Tap START. The sound stops, and the screen may go blank.",
+            "3. Send the new .bin from the computer. The pedal then restarts.",
+        };
+        for (int i = 0; i < 3; i++) {
+            screen::Text(kMargin, 88 + i * 36, kSteps[i], 1, screen::kWhite, screen::kBlack);
+        }
+        screen::Fill(kEndRestartX0, kEndY0, kEndRestartX0 + kEndButtonW - 1, kEndY1, kButton);
+        screen::TextLargeScaledCentered(kEndRestartX0 + kEndButtonW / 2, kEndY0 + 48, "CANCEL", 2, screen::kWhite, kButton);
+        screen::Fill(kEndExitX0, kEndY0, kEndExitX0 + kEndButtonW - 1, kEndY1, kConfirmRed);
+        screen::TextLargeScaledCentered(kEndExitX0 + kEndButtonW / 2, kEndY0 + 48, "START", 2, screen::kWhite, kConfirmRed);
+    }
+    screen::DrawToPage(0);
+    screen::CopyRect(1, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+}
+
+int PedalView::FlashPageHitAt(int x, int y) const {
+    if (!FlashPageShown() || y < kEndY0) {
+        return kPresetNone;
+    }
+    if (x >= kEndExitX0) {
+        return kFlashStart;
+    }
+    return x < kEndRestartX0 + kEndButtonW ? kFlashCancel : kPresetNone;
 }
 
 int PedalView::SetEndHitAt(int x, int y) const {
@@ -1496,12 +1833,107 @@ int PedalView::SetEndHitAt(int x, int y) const {
     return x < (kEndRestartX0 + kEndButtonW + kEndExitX0) / 2 ? kSetRestart : kSetExit;
 }
 
-void PedalView::HidePresetName(SlotBoard &board, int selected) {
+// Tuner page: the note, big, in the middle; FLAT and SHARP either side of it; below, a scale from 50
+// cents flat to 50 sharp with a needle. In tune, the note and the needle turn green.
+namespace {
+constexpr int kTunerNoteY = 10, kTunerNoteScale = 5, kTunerNoteHalfW = 80;
+constexpr int kTunerScaleX0 = 90, kTunerScaleX1 = 1190; // 11 pixels a cent
+constexpr int kTunerScaleY0 = 200, kTunerScaleY1 = 310;
+constexpr int kTunerNeedleHalfW = 9, kTunerNeedleStep = 4;
+constexpr int kTunerSideY = 66;
+constexpr float kInTuneCents = 3.0f, kOutOfTuneCents = 5.0f; // turns green within 3, back to white beyond 5
+constexpr uint16_t kTunerGreen = Rgb(40, 230, 90);
+
+int TunerX(float cents) { return screen::kWidth / 2 + (int)lroundf(cents * (kTunerScaleX1 - kTunerScaleX0) / 100.0f); }
+
+// Everything on the scale between two columns: the marks, on black.
+void DrawTunerScale(int x0, int x1) {
+    screen::Fill(x0, kTunerScaleY0, x1, kTunerScaleY1, screen::kBlack);
+    for (int cents = -50; cents <= 50; cents += 10) {
+        const int half = cents == 0 ? 3 : 1, x = TunerX((float)cents);
+        const int a = x - half > x0 ? x - half : x0, b = x + half < x1 ? x + half : x1;
+        if (a <= b) {
+            const int y = cents == 0 ? kTunerScaleY0 : (cents % 50 == 0 ? kTunerScaleY0 + 15 : kTunerScaleY0 + 35);
+            screen::Fill(a, y, b, kTunerScaleY0 + kTunerScaleY1 - y, cents == 0 ? kTunerGreen : screen::kGrey);
+        }
+    }
+}
+
+void DrawTunerSide(int side, bool lit) {
+    screen::TextLargeScaledCentered(side < 0 ? 280 : 1000, kTunerSideY, side < 0 ? "FLAT" : "SHARP", 2, lit ? screen::kWhite : screen::kDarkGrey,
+                                    screen::kBlack);
+}
+} // namespace
+
+void PedalView::ShowTuner() {
+    m_overlay = true;
+    m_setEnd = m_flashPage = false;
+    m_footStep = FootStep::None;
+    m_tuner = TunerPage();
+    m_tuner.shown = true;
+    screen::DrawToPage(1);
+    screen::Fill(0, 0, screen::kWidth - 1, screen::kHeight - 1, screen::kBlack);
+    DrawTunerSide(-1, false);
+    DrawTunerSide(+1, false);
+    DrawTunerScale(kTunerScaleX0 - 20, kTunerScaleX1 + 20);
+    screen::TextLargeCentered(screen::kWidth / 2, 346, "Tap either preset button to close", screen::kGrey, screen::kBlack);
+    screen::DrawToPage(0);
+    screen::CopyRect(1, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+}
+
+void PedalView::UpdateTuner(const char *note, float cents) {
+    if (!TunerShown()) {
+        return;
+    }
+    const float off = fabsf(cents);
+    const bool inTune = note != nullptr && off <= (m_tuner.inTune ? kOutOfTuneCents : kInTuneCents);
+    const char *name = note != nullptr ? note : "";
+    if (strcmp(name, m_tuner.note) != 0 || inTune != m_tuner.inTune) {
+        // Off-screen first, so the big letter changes in one go.
+        const int cx = screen::kWidth / 2, x0 = cx - kTunerNoteHalfW, x1 = cx + kTunerNoteHalfW - 1;
+        const int y1 = kTunerNoteY + 32 * kTunerNoteScale - 1;
+        screen::DrawToPage(1);
+        screen::Fill(x0, kTunerNoteY, x1, y1, screen::kBlack);
+        screen::TextLargeScaledCentered(cx, kTunerNoteY, name, kTunerNoteScale, inTune ? kTunerGreen : screen::kWhite, screen::kBlack);
+        screen::DrawToPage(0);
+        screen::CopyRect(1, x0, kTunerNoteY, x1, y1, 0, x0, kTunerNoteY);
+    }
+    const int side = note == nullptr || inTune ? 0 : (cents < 0.0f ? -1 : 1);
+    if (side != m_tuner.side) {
+        if (m_tuner.side != 0) {
+            DrawTunerSide(m_tuner.side, false);
+        }
+        if (side != 0) {
+            DrawTunerSide(side, true);
+        }
+    }
+    // The needle moves in small steps, so a steady note draws nothing.
+    int x = -1;
+    if (note != nullptr) {
+        const float held = cents < -50.0f ? -50.0f : (cents > 50.0f ? 50.0f : cents);
+        x = screen::kWidth / 2 + (int)lroundf((float)(TunerX(held) - screen::kWidth / 2) / kTunerNeedleStep) * kTunerNeedleStep;
+    }
+    if (x != m_tuner.needleX || (x >= 0 && inTune != m_tuner.inTune)) {
+        if (m_tuner.needleX >= 0 && x != m_tuner.needleX) {
+            DrawTunerScale(m_tuner.needleX - kTunerNeedleHalfW, m_tuner.needleX + kTunerNeedleHalfW);
+        }
+        if (x >= 0) {
+            screen::Fill(x - kTunerNeedleHalfW, kTunerScaleY0, x + kTunerNeedleHalfW, kTunerScaleY1, inTune ? kTunerGreen : screen::kWhite);
+        }
+    }
+    snprintf(m_tuner.note, sizeof(m_tuner.note), "%s", name);
+    m_tuner.inTune = inTune;
+    m_tuner.side = side;
+    m_tuner.needleX = x;
+}
+
+void PedalView::HidePresetName(SlotBoard &board) {
     if (!m_overlay) {
         return;
     }
-    m_overlay = false;
-    DrawAll(board, selected, m_cpuLast);
+    m_overlay = m_tuner.shown = m_flashPage = false;
+    m_footStep = FootStep::None;
+    DrawAll(board, m_cpuLast);
 }
 
 int PedalView::KnobAt(SlotBoard &board, int slot, int x, int y) const {
@@ -1531,6 +1963,161 @@ void PedalView::OpenSlider(SlotBoard &board, int slot, int knob) {
 }
 
 void PedalView::CloseSlider() { m_slider.open = false; }
+
+// ---------------------------------------------------------------- all the knobs of one pedal
+
+namespace {
+// Two rows under the slider bar, on the pedal's own colour.
+constexpr int kPageY0 = 70, kPageRowH = 163, kPageKnobR = 38;
+int PageColumns(int knobs) { return knobs > 2 ? (knobs + 1) / 2 : 1; }
+int PageKnobW(int knobs) { return (screen::kWidth - 2 * kMargin) / PageColumns(knobs); }
+int PageKnobs(BaseEffectModule *effect) {
+    return effect->GetParameterCount() < PedalView::kKnobPageMax ? effect->GetParameterCount() : PedalView::kKnobPageMax;
+}
+// The wah's page has a button after its knobs, in a place of its own.
+int PageCells(BaseEffectModule *effect) { return PageKnobs(effect) + (effect_menu::UsesFootPedal(effect) ? 1 : 0); }
+uint16_t Shade(uint16_t color, int eighths) { // a darker version of a colour
+    return (uint16_t)(((color >> 11) * eighths / 8) << 11 | ((color >> 5 & 63) * eighths / 8) << 5 | (color & 31) * eighths / 8);
+}
+struct PageLook {
+    uint16_t body, ink, ring;
+};
+PageLook PageLookFor(BaseEffectModule *effect) {
+    uint8_t r, g, b;
+    bool dark;
+    if (!pedal_art::BodyFor(effect->GetName(), &r, &g, &b, &dark)) {
+        return {kPanel, screen::kWhite, screen::kWhite};
+    }
+    const bool pale = r > 190 && g > 190 && b > 190; // a white ring would not show
+    return {Rgb(r, g, b), dark ? screen::kBlack : screen::kWhite, pale ? Rgb(0, 100, 255) : screen::kWhite};
+}
+} // namespace
+
+int PedalView::ExpandAt(SlotBoard &board, int x, int y) const {
+    // Bigger than it looks: the pedal's whole top right corner, and a little above it.
+    const int slot = SlotAt(x, y < kTop ? kTop : y);
+    if (slot < 0 || y <= kBarBottom + 2 || y > kExpandBottom || x < SlotX(slot) + kSlotW - kExpandW) {
+        return -1;
+    }
+    BaseEffectModule *effect = board.GetEffectAt(slot);
+    return HasMoreKnobs(effect) && ArtSlot(effect) >= 0 ? slot : -1;
+}
+
+void PedalView::OpenKnobPage(SlotBoard &board, int slot) {
+    BaseEffectModule *effect = board.GetEffectAt(slot);
+    if (m_knobPage || !HasMoreKnobs(effect)) {
+        return;
+    }
+    // It starts on the knob the slider was on, if it was on this pedal.
+    const int param = m_slider.open && m_slider.effect == effect ? m_slider.param : 0;
+    // Keep the board as it looks without the slider, to put back afterwards.
+    CloseSlider();
+    Update(board);
+    screen::CopyRect(0, 0, 0, screen::kWidth - 1, screen::kHeight - 1, kBoardSavePage, 0, 0);
+    OpenSlider(board, slot, 0);
+    m_slider.param = param;
+    m_slider.value = ParameterMagnitude(effect, param);
+    m_knobPage = true;
+    screen::BeginOffscreen();
+    DrawSliderBar();
+    screen::Fill(0, kBarBottom + 1, screen::kWidth - 1, screen::kHeight - 1, PageLookFor(m_slider.effect).body);
+    for (int k = 0; k < PageKnobs(m_slider.effect); k++) {
+        DrawPageKnob(k);
+    }
+    const int knobs = PageKnobs(m_slider.effect), cells = PageCells(m_slider.effect);
+    if (cells > knobs) {
+        const int columns = PageColumns(cells), w = PageKnobW(cells);
+        const int x0 = kMargin + (knobs % columns) * w + 12, x1 = x0 + w - 25, y0 = kPageY0 + (knobs / columns) * kPageRowH + 16;
+        screen::Fill(x0, y0, x1, y0 + 109, kButton);
+        screen::TextCentered((x0 + x1) / 2, y0 + 30, "SET UP", 1, screen::kWhite, kButton);
+        screen::TextCentered((x0 + x1) / 2, y0 + 60, "FOOT PEDAL", 1, screen::kWhite, kButton);
+    }
+    screen::EndOffscreen(0, 0, screen::kWidth - 1, screen::kHeight - 1);
+}
+
+void PedalView::CloseKnobPage(SlotBoard &board) {
+    if (!m_knobPage) {
+        return;
+    }
+    m_knobPage = false;
+    CloseSlider();
+    m_slider.barDrawn = false;
+    screen::CopyRect(kBoardSavePage, 0, 0, screen::kWidth - 1, screen::kHeight - 1, 0, 0, 0);
+    DrawTitle();
+    Update(board);
+}
+
+// One knob of the page: its pointer, full name and value. The one the slider is on has a ring.
+void PedalView::DrawPageKnob(int param) {
+    BaseEffectModule *effect = m_slider.effect;
+    const int cells = PageCells(effect), columns = PageColumns(cells), w = PageKnobW(cells);
+    const bool chosen = param == m_slider.param;
+    const float value = ParameterMagnitude(effect, param);
+    const int x0 = kMargin + (param % columns) * w, y0 = kPageY0 + (param / columns) * kPageRowH;
+    const int cx = x0 + w / 2, cy = y0 + 46;
+    const PageLook look = PageLookFor(effect);
+    screen::Fill(x0, y0, x0 + w - 1, y0 + kPageRowH - 1, look.body);
+    screen::FillCircle(cx, cy, kPageKnobR + 6, chosen ? look.ring : Shade(look.body, 6));
+    screen::FillCircle(cx, cy, kPageKnobR + 1, Shade(look.body, 3));
+    screen::FillCircle(cx, cy, kPageKnobR, Rgb(28, 28, 32));
+    screen::FillCircle(cx, cy, kPageKnobR - 7, Rgb(52, 52, 58));
+    const float angle = (-135.0f + 270.0f * Clamp01(value)) * 3.14159265f / 180.0f;
+    for (int t = 8; t <= kPageKnobR - 5; t += 3) {
+        screen::FillCircle(cx + (int)lroundf(sinf(angle) * t), cy - (int)lroundf(cosf(angle) * t), 3, kPointer);
+    }
+    char text[24];
+    Upper(text, sizeof(text), effect->GetParameterName(param));
+    screen::TextCentered(cx, y0 + 98, text, 1, look.ink, look.body, screen::TextWidth(text, 1) > w - 6);
+    ValueText(text, sizeof(text), effect, param, value);
+    screen::TextCentered(cx, y0 + 124, text, 1, look.ink, look.body);
+    m_pageValue[param] = value;
+    if (chosen) {
+        m_pageRing = param;
+    }
+}
+
+int PedalView::KnobPageHitAt(int x, int y) const {
+    if (!m_knobPage || y < kPageY0 || x < kMargin) {
+        return -1;
+    }
+    const int knobs = PageKnobs(m_slider.effect), cells = PageCells(m_slider.effect), columns = PageColumns(cells);
+    const int column = (x - kMargin) / PageKnobW(cells), row = (y - kPageY0) / kPageRowH, k = row * columns + column;
+    if (column >= columns || row >= 2 || k >= cells) {
+        return -1;
+    }
+    return k < knobs ? k : kKnobPageFoot;
+}
+
+void PedalView::ChooseKnob(int param) {
+    if (!m_knobPage || param < 0 || param >= PageKnobs(m_slider.effect) || param == m_slider.param) {
+        return;
+    }
+    m_slider.param = param;
+    m_slider.value = ParameterMagnitude(m_slider.effect, param);
+    DrawSliderBar();
+    m_pageDrawnAt = 0; // the ring moves straight away
+}
+
+// Redraw the knobs that changed, each out of sight first so that it doesn't flicker. While a finger is on the
+// slider that is ten times a second at most: the slider itself comes first.
+void PedalView::UpdateKnobPage() {
+    const uint32_t now = daisy::System::GetNow();
+    if (m_pageDrawnAt != 0 && now - m_pageDrawnAt < 100) {
+        return;
+    }
+    const int knobs = PageKnobs(m_slider.effect), cells = PageCells(m_slider.effect), w = PageKnobW(cells), columns = PageColumns(cells);
+    const int ring = m_pageRing;
+    for (int k = 0; k < knobs; k++) {
+        const bool ringChanged = ring != m_slider.param && (k == ring || k == m_slider.param);
+        if (ringChanged || fabsf(ParameterMagnitude(m_slider.effect, k) - m_pageValue[k]) > 0.004f) {
+            const int x0 = kMargin + (k % columns) * w, y0 = kPageY0 + (k / columns) * kPageRowH;
+            screen::BeginOffscreen();
+            DrawPageKnob(k);
+            screen::EndOffscreen(x0, y0, x0 + w - 1, y0 + kPageRowH - 1);
+            m_pageDrawnAt = now;
+        }
+    }
+}
 
 PedalView::SliderHit PedalView::SliderHitAt(int x, int y) const {
     if (!m_slider.open || y > kBarBottom + 8) {

@@ -87,6 +87,21 @@ class SlotBoard {
      */
     bool SetStandalone(const BaseEffectModule *effect);
 
+    /**
+       Mark an effect as ringing out: when it is switched off, no more guitar goes into it, but its
+       echoes or reverb carry on over the dry sound until they have died away. (It keeps using CPU
+       until then.) Call before Init(). Returns false if the list is full.
+     */
+    bool SetRingsOut(const BaseEffectModule *effect);
+
+    /** An echo has died away after this long with nothing above kTailQuiet (the gap between two echoes
+        can be long)... */
+    static constexpr float kTailSilenceSeconds = 4.0f;
+    static constexpr float kTailQuiet = 0.0005f;
+    /** ...and one that never dies away is faded out after this long. */
+    static constexpr float kTailMaxSeconds = 15.0f;
+    static constexpr float kTailFadeSeconds = 3.0f;
+
     // ---- Any thread ----
 
     /**
@@ -154,11 +169,18 @@ class SlotBoard {
         bool enabled = false;
         bool standalone = false; // the effect was registered with SetStandalone()
         float fade = 0.0f;       // 0 = bypassed, 1 = fully on
+        // Effects that ring out: `fade` is how much guitar goes in, and the effect runs until `ringing` ends.
+        bool ringsOut = false;
+        bool ringing = false;
+        float tailGain = 1.0f;
+        uint32_t offSamples = 0, quietSamples = 0;
     };
 
     static constexpr int kMaxStandalone = 16;
     const BaseEffectModule *m_standaloneList[kMaxStandalone];
     int m_standaloneCount;
+    const BaseEffectModule *m_ringsOutList[kMaxStandalone];
+    int m_ringsOutCount;
 
     // Single producer (UI) / single consumer (audio) command queue.
     static constexpr uint32_t kQueueSize = 8; // must be a power of two
@@ -185,6 +207,9 @@ class SlotBoard {
 
     bool IsRegisteredStandalone(const BaseEffectModule *effect) const;
     bool StandaloneIsOn() const;
+    bool IsRegisteredRingsOut(const BaseEffectModule *effect) const;
+    void SwitchEffect(Slot &slot, bool on);
+    void ProcessRingsOut(Slot &slot, bool standaloneOn, float &l, float &r);
     bool Enqueue(const Command &c);
     void ApplyCommand(const Command &c);
     void Publish();

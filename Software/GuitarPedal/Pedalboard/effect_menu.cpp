@@ -24,6 +24,7 @@
 #include "../Effect-Modules/pitch_shifter_module.h"
 #include "../Effect-Modules/reverb_module.h"
 #include "../Effect-Modules/tape_delay_module.h"
+#include "../Effect-Modules/wah_module.h"
 
 namespace bkshepherd {
 namespace effect_menu {
@@ -62,6 +63,7 @@ void Init(float sampleRate) {
     Add("Tone", new NoiseGateModule());
     Add("Tone", new GraphicEQModule());
     Add("Tone", new ParametricEQModule());
+    Add("Tone", new WahModule());
     // Modulation
     Add("Modulation", new ChorusModule());
     Add("Modulation", new PhaserModule());
@@ -113,6 +115,15 @@ BaseEffectModule *Find(const char *name) {
 // CPU), and IR (a cab sim, not wanted through a real amp), so no
 // menu effect needs to run on its own any more. Kept so one can be added back here.
 bool IsStandalone(const BaseEffectModule *effect) { (void)effect; return false; }
+
+// The echoes and the reverb. Not GranDelay: it plays from a stretch it has recorded, and with that held
+// it would never stop.
+bool RingsOut(const BaseEffectModule *effect) {
+    const int i = IndexOf(effect);
+    return i >= 0 && strcmp(s_entries[i].group, "Time") == 0 && effect != Find("GranDelay");
+}
+
+bool UsesFootPedal(const BaseEffectModule *effect) { return effect != nullptr && effect == Find("Wah"); }
 
 } // namespace effect_menu
 } // namespace bkshepherd

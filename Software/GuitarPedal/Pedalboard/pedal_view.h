@@ -16,10 +16,10 @@ class PedalView {
     // ---- Drawing ----
 
     /** Draw everything from scratch (after the screen has been initialised). */
-    void DrawAll(SlotBoard &board, int selected, float cpuAvg); // selected = -1: no outline
+    void DrawAll(SlotBoard &board, float cpuAvg);
 
     /** Redraw whatever changed since the last call: cards, knob positions, the slider. */
-    void Update(SlotBoard &board, int selected);
+    void Update(SlotBoard &board);
 
     /** Redraw the CPU readout (0..1 = 0..100%, small, under the last pedal) if the whole percent changed. */
     void DrawCpu(float cpuAvg);
@@ -35,7 +35,7 @@ class PedalView {
     /** Cover the board with the picker, with the board's current pedals already chosen (numbered in order). */
     void OpenPicker(SlotBoard &board);
     /** Close it and put the board back (Update() then redraws what changed). */
-    void ClosePicker(SlotBoard &board, int selected);
+    void ClosePicker(SlotBoard &board);
     /** Tap on an effect: choose it (next number) or, if chosen, drop it (the later ones move up). */
     void PickerToggle(int menuIndex);
     /** Drop every choice. */
@@ -53,6 +53,8 @@ class PedalView {
     /** Draw one more pedal's picture into the screen's spare memory (about a second). Call while
         idle; false once every pedal is there. Pedals on the board are drawn when first shown. */
     bool PrepareArtStep();
+    /** Get the pictures of the pedals on the board ready, so that DrawAll() is quick. */
+    void PrepareArt(SlotBoard &board, int position);
     /** Where finished pictures are saved so they are drawn only once (the Seed's flash chip). */
     void SetPictureStore(daisy::QSPIHandle *flash);
     /** Forget the stored pictures (after the screen was re-initialised). */
@@ -92,6 +94,7 @@ class PedalView {
     static constexpr int kSetRemove = -13;
     static constexpr int kSetSongPage = -14;  // set page: next page of songs
     static constexpr int kSetPresetPage = -15; // set page: next page of presets
+    static constexpr int kPresetSearch = -18; // list and set page: find a preset by name
     static constexpr int kSetAdd = 2000;      // set page: kSetAdd + i adds preset i
     static constexpr int kSetSong = 3000;     // set page: kSetSong + i is song i
 
@@ -102,7 +105,7 @@ class PedalView {
     void OpenPresets(SlotBoard &board, int current);
     /** Draw the list or the edit page again (after a change). */
     void DrawPresets();
-    void ClosePresets(SlotBoard &board, int selected);
+    void ClosePresets(SlotBoard &board);
     /** What a point hits: one of the kPreset... values, or a preset index (load it). */
     int PresetsHitAt(int x, int y) const;
     void NextPresetPage();
@@ -123,6 +126,25 @@ class PedalView {
     void SetCurrentPreset(int index) { m_presets.current = index; }
     /** REPLACE and DELETE need two taps: true on the second; the first turns the button red. */
     bool ConfirmPresetAction(int action);
+
+    // ---- Search (covers the presets page) ----
+
+    // A small keyboard on the right; on the left the presets with those letters in their name, best match
+    // first. From the list a tap on one loads it, or EDIT; from the set page it adds the preset.
+    static constexpr int kSearchNone = -1;
+    static constexpr int kSearchBack = -2;
+    static constexpr int kSearchClear = -3;
+    static constexpr int kSearchMore = -4;      // the next page of matches
+    static constexpr int kSearchFound = 10000;  // kSearchFound + i is preset i (kPresetEdit + i its EDIT button)
+    void OpenSearch();
+    bool SearchOpen() const { return m_search.open; }
+    /** One of the values above, or a key (a character or kKeyDelete). */
+    int SearchHitAt(int x, int y) const;
+    /** A key, kSearchClear or kSearchMore. Update() then draws the matches, a row at a time, so that
+        typing never has to wait for them. */
+    void SearchPress(int hit);
+    /** Back to the presets page. */
+    void CloseSearch();
 
     // ---- Keyboard (naming a preset; covers the presets page) ----
 
@@ -153,14 +175,56 @@ class PedalView {
     static constexpr int kSetExit = -17;
     /** kSetRestart, kSetExit or kPresetNone. */
     int SetEndHitAt(int x, int y) const;
+    /** Setting the foot pedal up: covers the screen like a preset name, until HidePresetName(). */
+    enum class FootStep { None, Heel, Toe, Done, NoPedal };
+    void ShowFootSetup(FootStep step);
+    /** The step showing, or None. */
+    FootStep FootSetup() const { return m_overlay ? m_footStep : FootStep::None; }
+    /** Draw the pedal's reading (0..1), if it changed. */
+    void UpdateFootSetup(float reading);
+    static constexpr int kFootCancel = -21;
+    static constexpr int kFootNext = -22;
+    /** kFootCancel, kFootNext or kPresetNone. */
+    int FootSetupHitAt(int x, int y) const;
+    /** The page for putting new firmware on (hidden: hold a finger on the preset name for a few seconds).
+        Stays until CANCEL or START; `ready` is what it says after START. */
+    void ShowFlashPage(bool ready);
+    bool FlashPageShown() const { return m_overlay && m_flashPage; }
+    static constexpr int kFlashCancel = -19;
+    static constexpr int kFlashStart = -20;
+    /** kFlashCancel, kFlashStart or kPresetNone. */
+    int FlashPageHitAt(int x, int y) const;
+    /** The tuner page: covers the screen like a preset name, until HidePresetName(). */
+    void ShowTuner();
+    bool TunerShown() const { return m_overlay && m_tuner.shown; }
+    /** The note now: its name (nullptr when nothing is heard) and how far off it is, -50 to +50 cents.
+        Only what changed is drawn. */
+    void UpdateTuner(const char *note, float cents);
     /** Take the name away and draw the board again. */
-    void HidePresetName(SlotBoard &board, int selected);
+    void HidePresetName(SlotBoard &board);
 
     /** True if a point is on the CHOOSE PEDALS button (top bar; false while the slider or picker is open). */
     bool ChooseButtonAt(int x, int y) const;
 
     /** Knob index (0..3) under a point on the card in `slot`, or -1. Only knobs the effect has count. */
     int KnobAt(SlotBoard &board, int slot, int x, int y) const;
+
+    // ---- All the knobs of one pedal, full screen ----
+
+    // For pedals with more knobs than fit on their card, which have a round expand button in the top right
+    // corner. The page keeps the slider along the top, for the knob with the ring; tap another to adjust
+    // that one. The slider's DONE closes it.
+    /** The slot whose expand button is under a point, or -1. */
+    int ExpandAt(SlotBoard &board, int x, int y) const;
+    static constexpr int kKnobPageMax = 16;
+    bool KnobPageOpen() const { return m_knobPage; }
+    void OpenKnobPage(SlotBoard &board, int slot);
+    void CloseKnobPage(SlotBoard &board);
+    /** The knob (parameter number) under a point on the page, or -1. */
+    int KnobPageHitAt(int x, int y) const;
+    static constexpr int kKnobPageFoot = 100; // KnobPageHitAt: the SET UP FOOT PEDAL button (the wah's page)
+    /** Put the slider on another knob of the page. */
+    void ChooseKnob(int param);
 
     // ---- Slider ----
 
@@ -191,7 +255,6 @@ class PedalView {
     struct Drawn {
         const void *effect = nullptr;
         bool enabled = false;
-        bool selected = false;
         int ringKnob = -1;
         float knobValue[kKnobsPerCard] = {-1, -1, -1, -1};
         bool valid = false;
@@ -206,16 +269,30 @@ class PedalView {
     };
 
     void DrawTitle();
-    void DrawCard(int position, BaseEffectModule *effect, bool enabled, bool selected, int ringKnob);
+    void DrawCard(int position, BaseEffectModule *effect, bool enabled, int ringKnob);
     void DrawCardFace(int position, BaseEffectModule *effect, bool enabled, int ringKnob, int x0, int x1, int cx, const void *look,
                       uint16_t ink);
     bool DrawArtCard(int position, BaseEffectModule *effect, bool enabled, int ringKnob);
     void DrawKnob(int position, BaseEffectModule *effect, bool enabled, int knob, bool ring, float value);
     void DrawSliderBar();
+    void DrawPageKnob(int param);
+    void UpdateKnobPage();
+    bool m_knobPage = false;
+    int m_pageRing = -1;                  // the knob drawn with the ring
+    float m_pageValue[kKnobPageMax] = {};   // the values drawn
+    uint32_t m_pageDrawnAt = 0;
     void DrawSliderValue();
 
     Drawn m_drawn[SlotBoard::kSlotCount];
     Slider m_slider;
+    struct TunerPage {
+        bool shown = false;
+        char note[4] = {};   // the note on the screen, empty = none
+        bool inTune = false; // drawn in green
+        int needleX = -1;    // -1 = no needle
+        int side = 0;        // -1 = FLAT is lit, +1 = SHARP is lit
+    };
+    TunerPage m_tuner;
     struct Picker {
         bool open = false;
         int chosen[SlotBoard::kSlotCount]; // menu indices in the order tapped
@@ -246,9 +323,26 @@ class PedalView {
         char text[24] = "";
     };
     void DrawKeyboardText();
+    struct Search {
+        bool open = false;
+        char text[24] = "";
+        int page = 0;
+        int count = 0;
+        uint8_t found[256];     // matching presets, best first
+        int32_t shown[5] = {};  // what each row on the screen shows now
+    };
+    static constexpr int kSearchRows = 5;
+    void FindPresets();
+    void DrawSearchText();
+    int SearchRow(int row) const;
+    bool DrawSearchStep();
+    Search m_search;
     Keyboard m_keyboard;
     bool m_overlay = false; // a preset name (or the end of a set list) covers the screen
     bool m_setEnd = false;  // it is the end of a set list
+    FootStep m_footStep = FootStep::None; // it is setting the foot pedal up
+    int m_footBarX = -1;                  // how far its bar is drawn
+    bool m_flashPage = false; // it is the page for new firmware
     char m_presetName[32] = "";
     int m_cpuShown = -1;
     float m_cpuLast = 0.0f;

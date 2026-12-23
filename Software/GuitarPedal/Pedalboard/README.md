@@ -8,11 +8,12 @@ Code for the five-slot touchscreen pedalboard. It sits beside upstream's single-
 | File | What it does |
 |---|---|
 | `slot_board.h/.cpp` | The chain: five positions, per-effect on/off with a short fade, reordering, assigning effects. |
-| `../Hardware-Modules/guitar_pedal_board.h/.cpp` | Pin map for 5 footswitches, 5 LEDs and the jog wheel (VARIANT_PEDALBOARD). |
-| `jog_navigator.h` | Screen-free jog wheel logic: select a slot, press-and-turn to move its effect, LED flash for the selection. |
-| `pedalboard_main.cpp` | The application: footswitches, jog wheel, LEDs and the audio callback. |
+| `../Hardware-Modules/guitar_pedal_board.h/.cpp` | Pin map for 5 footswitches, 5 LEDs (VARIANT_PEDALBOARD). |
+| `preset_switches.h` | The two preset footswitches: back one and forward one, and the hold that opens the tuner. |
+| `tuner.h/.cpp` | The tuner's pitch detection. |
+| `pedalboard_main.cpp` | The application: footswitches, screen, LEDs and the audio callback. |
 | `BENCH_BUILD.md` | Parts, wiring and test steps for trying the firmware on a breadboard. |
-| `tests/` | Host-side tests for the chain and jog wheel. Run `tests/run_tests.sh` (needs only g++). |
+| `tests/` | Host-side tests for the chain, presets, setlists and screens. Run `tests/run_tests.sh` (needs only g++). |
 
 ## How the chain behaves
 
@@ -23,8 +24,8 @@ Code for the five-slot touchscreen pedalboard. It sits beside upstream's single-
   and the ones in between shift by one place.
 - A move or assign dips the output to silence for about 12 ms, changes the chain, and brings it
   back up, so there is no click. Toggling an effect fades it over 50 ms.
-- A bypassed effect is not processed at all, which saves CPU. Delay and reverb tails are cut when the
-  fade ends (same as upstream's `EffectChain`).
+- A bypassed effect is not processed at all, which saves CPU. The echoes and the
+  reverb are the exception: they keep running, with no guitar going in, until they have died away.
 - The same effect object cannot sit in two positions. Several upstream effects share buffers and
   are single-instance only. An empty position passes audio straight through.
 - New effects assigned to a position start switched off.
@@ -48,7 +49,7 @@ run alongside others. Register them with `board.SetStandalone(effect)` before `I
 ## Threading
 
 `Process`, `ToggleSlot` and `SetTempo` belong in the audio callback. `RequestMove` and
-`RequestAssign` can be called from the main loop (touchscreen or jog wheel). They only queue a
+`RequestAssign` can be called from the main loop (touchscreen). They only queue a
 command (up to 8) which the audio callback applies.
 
 ## Building and flashing
@@ -66,8 +67,7 @@ It builds cleanly with the xPack arm-none-eabi-gcc 10.3.1 toolchain: about 188 K
 ## Using it (no screen yet)
 
 - Footswitch N toggles the effect in position N. Everything starts off.
-- Turn the jog wheel to wake the selection (the selected slot's LED flashes), then turn to move along the row.
-- Press the wheel in and turn to carry the selected effect to the next position.
+- The two preset switches go back and forward one preset (or one song, with a setlist running). Holding either for 3 seconds opens the tuner.
 - The starting row is Compressor, Overdrive, Chorus, Delay, Reverb, all at default settings.
 
 ## Not done yet

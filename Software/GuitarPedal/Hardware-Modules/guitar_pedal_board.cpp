@@ -27,8 +27,4 @@ void GuitarPedalBoard::Init(size_t blockSize, bool boost) {
     // read 1 to 5 left to right along the top row. D29 and D30 (pins 36 and 37) did not drive an LED on the bench.
     Pin ledPins[kLedCount] = {seed::D28, seed::D27, seed::D26, seed::D25, seed::D24};
     InitLeds(kLedCount, ledPins);
-
-    // Jog wheel: {A, B, push}.
-    Pin encoderPins[1][3] = {{seed::D21, seed::D22, seed::D23}};
-    InitEncoders(1, encoderPins);
 }

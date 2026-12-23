@@ -19,6 +19,8 @@ constexpr int kKnobR = 22;    // knob skirt radius
 constexpr int kKnobCapR = 16; // domed cap (where the pointer goes)
 constexpr int kLedX = kW / 2, kLedY = 20, kLedLensR = 8;
 
+constexpr int kExpandX = kW - 26, kExpandY = 20, kExpandR = 11; // the button that opens the page of all the knobs
+
 /** Working memory Render() needs, in floats. Put it in SDRAM on the Seed (about 10 MB). */
 constexpr int kSuper = 2; // drawn 2x larger and scaled down for smooth edges
 constexpr int kScratchFloats = (kW * kSuper) * (kH * kSuper) * 9;
@@ -27,8 +29,8 @@ constexpr int kScratchFloats = (kW * kSuper) * (kH * kSuper) * 9;
 int KnobX(int k, int count);
 
 /** Draw a pedal body in colour (r, g, b) with `knobs` knobs (0..4) into out (kW x kH RGB565,
-    row by row). scratch must hold kScratchFloats floats. Takes a few hundred ms on the Seed. */
-void Render(uint8_t r, uint8_t g, uint8_t b, int knobs, uint16_t *out, float *scratch);
+    row by row), with the expand button if `expand`. scratch must hold kScratchFloats floats. Takes a few hundred ms on the Seed. */
+void Render(uint8_t r, uint8_t g, uint8_t b, int knobs, bool expand, uint16_t *out, float *scratch);
 
 /** Letter a pedal's name on its plate (white, anti-aliased). False if there is no lettering for it. */
 bool DrawName(uint16_t *card, const char *effectName);
@@ -41,8 +43,8 @@ constexpr int kLabelY = 99; // knob labels' centre line
 /** Colours for a pedal by name. False if the effect has no artwork. */
 bool BodyFor(const char *effectName, uint8_t *r, uint8_t *g, uint8_t *b, bool *darkText);
 
-/** Picture of a whole pedal: body, name and knob labels (labels[k] for each knob, already shortened).
-    False if the effect has no artwork. */
-bool Card(const char *effectName, int knobs, const char *const *labels, uint16_t *out, float *scratch);
+/** Picture of a whole pedal: body, name and knob labels (labels[k] for each knob, already shortened), and
+    the expand button if it has more knobs than fit. False if the effect has no artwork. */
+bool Card(const char *effectName, int knobs, const char *const *labels, bool expand, uint16_t *out, float *scratch);
 
 } // namespace pedal_art

@@ -9,12 +9,12 @@ class QSPIHandle;
 namespace bkshepherd {
 
 // Presets: up to five pedals in order, their on/off states and every knob value, with a name.
-// Kept in their own area of the Seed's flash chip (the last 256 KB, one 4 KB sector each), apart
+// Kept in their own area of the Seed's flash chip (one 4 KB sector each), apart
 // from the program and the pedal pictures, so reflashing the firmware leaves them alone. Each
 // starts with a format number so newer firmware can still read older presets. Main loop only.
 namespace preset_store {
 
-constexpr int kMaxPresets = 64;
+constexpr int kMaxPresets = 256;
 constexpr int kNameLength = 20; // letters
 constexpr int kMaxParams = 16;  // knob values kept per pedal (Delay has 12)
 

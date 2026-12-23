@@ -47,7 +47,7 @@ $(CMSIS_DSP_DIR)/Source/BasicMathFunctions/arm_scale_f32.c
 C_DEFS += -DARM_MATH_LOOPUNROLL
 
 ifeq ($(PEDALBOARD),1)
-CPP_SOURCES = Pedalboard/pedalboard_main.cpp Pedalboard/slot_board.cpp Pedalboard/screen.cpp Pedalboard/screen_text.cpp Pedalboard/pedal_view.cpp Pedalboard/pedal_art.cpp Pedalboard/preset_store.cpp Pedalboard/set_store.cpp Pedalboard/effect_menu.cpp $(wildcard Util/*.cpp) $(wildcard Hardware-Modules/*.cpp)
+CPP_SOURCES = Pedalboard/pedalboard_main.cpp Pedalboard/slot_board.cpp Pedalboard/screen.cpp Pedalboard/screen_text.cpp Pedalboard/pedal_view.cpp Pedalboard/pedal_art.cpp Pedalboard/preset_store.cpp Pedalboard/set_store.cpp Pedalboard/settings_store.cpp Pedalboard/tuner.cpp Pedalboard/splash.cpp Pedalboard/inflate.cpp Pedalboard/build_date.cpp Pedalboard/effect_menu.cpp $(wildcard Util/*.cpp) $(wildcard Hardware-Modules/*.cpp)
 else
 CPP_SOURCES = guitar_pedal.cpp guitar_pedal_storage.cpp $(wildcard UI/*.cpp) $(wildcard Util/*.cpp) \
 $(wildcard Hardware-Modules/*.cpp)
@@ -96,6 +96,7 @@ CPP_SOURCES += Effect-Modules/scope_module.cpp
 CPP_SOURCES += Effect-Modules/spectral_delay_module.cpp
 CPP_SOURCES += Effect-Modules/tape_delay_module.cpp
 CPP_SOURCES += Effect-Modules/tuner_module.cpp
+CPP_SOURCES += Effect-Modules/wah_module.cpp
 #CPP_SOURCES += Effect-Modules/reverb_delay_module.cpp
 
 # Keyboard oriented modules
@@ -168,3 +169,8 @@ ifdef VARIANT
    CFLAGS += -DVARIANT_$(VARIANT)
    $(info VARIANT=$(VARIANT))
 endif
+
+# The update page shows when the firmware was built, so that one file is compiled every time.
+$(BUILD_DIR)/build_date.o: FORCE
+FORCE:
+.PHONY: FORCE

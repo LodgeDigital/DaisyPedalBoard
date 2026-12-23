@@ -29,5 +29,11 @@ BaseEffectModule *Find(const char *name);
 /** Effects too heavy to run alongside others (registered with SlotBoard::SetStandalone). */
 bool IsStandalone(const BaseEffectModule *effect);
 
+/** True for the echoes and the reverb, which should die away naturally when switched off. */
+bool RingsOut(const BaseEffectModule *effect);
+
+/** True for the wah: its page of knobs also has the button that sets the foot pedal up. */
+bool UsesFootPedal(const BaseEffectModule *effect);
+
 } // namespace effect_menu
 } // namespace bkshepherd

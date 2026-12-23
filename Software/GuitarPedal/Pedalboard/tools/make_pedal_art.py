@@ -203,6 +203,7 @@ ALL = [
     ("Noise Gate", (70, 70, 90), False, ["Thresh", "Attack", "Rel", "Hold"]),
     ("GraphicEQ", (210, 210, 210), True, ["100", "200", "400", "800"]),
     ("ParaEQ", (180, 180, 200), True, ["Low Hz", "Mid Hz", "Hi Hz", "Low dB"]),
+    ("Wah", (120, 30, 45), False, ["Pos", "Q", "Range", "Mode"]),
     ("Chorus", (23, 142, 148), False, ["Wet", "Delay", "Rate", "Depth"]),
     ("Phaser", (239, 101, 29), True, ["Mix", "Rate", "Depth", "Fdbk"]),
     ("Flanger", (150, 90, 200), False, ["Mix", "Manual", "Rate", "Depth"]),

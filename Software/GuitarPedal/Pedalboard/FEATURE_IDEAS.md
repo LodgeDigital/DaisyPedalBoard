@@ -10,13 +10,13 @@ Ideas we have talked about and not built. Nothing here is a commitment. Move an 
 - **Press-feedback LED** on the preset switch (a brief flash on each click). Left off the drawings for now.
 - **Startup logo animation.** Needs artwork (a vector file with a transparent background is best). The logo
   would live in the Seed's flash chip and be animated by the display's own graphics hardware.
-- **Jog wheel.** Kept for the breadboard stage, probably dropped if the touchscreen works well in testing.
+- **Jog wheel.** Dropped 2026-12-22: the touchscreen does its job. A second preset footswitch takes its place.
   Possible smaller role: one knob that only fine-tunes the setting selected on the screen.
 
 ## Sound
-- **Wah and expression pedal input.** Stereo 6.35 mm jack, firmware setting to reverse polarity and calibrate
-  the heel and toe positions. Pedal still to be chosen.
-- **Delay and reverb tails.** Decided 2026-12-21: they ring out when switched off. Today the code still cuts them.
+- **Wah and expression pedal input.** Built 2026-12-22, not yet tried on the bench (wiring in BENCH_BUILD.md). Pedal still to be
+  chosen: one with a 10k to 50k pot and the wiper on the tip. Later: let it move any other knob, such as volume.
+- **Delay and reverb tails.** Decided 2026-12-21: they ring out when switched off. Built 2026-12-22, to be tried on the bench.
 - **Power-on and power-off thump.** Output stays silent until startup finishes. A muting relay only if the bench
   test shows a thump the software can't hide.
 

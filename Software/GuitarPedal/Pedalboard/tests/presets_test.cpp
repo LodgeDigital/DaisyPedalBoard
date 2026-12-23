@@ -10,7 +10,7 @@
 static void SCB_InvalidateDCache_by_Addr(uint32_t *, int) {}
 namespace daisy {
 struct System {
-    static uint32_t GetNow() { return 0; }
+    static uint32_t GetNow() { static uint32_t now = 0; return now += 200; }
 };
 class QSPIHandle { // erased bytes read 0xFF, and writing can only clear bits, as on the real chip
   public:
@@ -28,8 +28,12 @@ class QSPIHandle { // erased bytes read 0xFF, and writing can only clear bits, a
 #include "../pedal_view.cpp"
 #include "../preset_store.cpp"
 #include "../set_store.cpp"
+#include "../settings_store.cpp"
 #include "../screen_text.cpp"
-#include "../preset_switch.h"
+#include "../inflate.cpp"
+#include "../build_date.cpp"
+#include "../splash.cpp"
+#include "../preset_switches.h"
 
 // ---- a screen in memory (the text itself is the real screen_text.cpp)
 namespace screen {
@@ -73,6 +77,11 @@ void CopyRect(int a, int x0, int y0, int x1, int y1, int b, int dx, int dy) {
         }
     }
 }
+static bool s_circlesWrap = false; // pretend the controller doesn't cut circles off at the edge
+uint16_t ReadPixel(int page, int x, int y) {
+    s_to = 0;
+    return At(page, x, y);
+}
 void WritePixels(int x0, int y0, int w, int h, const uint16_t *p) {
     if (x0 < 0 || y0 < 0 || x0 + w > kWidth || y0 + h > kHeight) {
         s_outside += w * h; // the real one refuses these
@@ -83,9 +92,14 @@ void WritePixels(int x0, int y0, int w, int h, const uint16_t *p) {
     }
 }
 void FillCircle(int cx, int cy, int r, uint16_t c) {
+    if (s_circlesWrap) {
+        c = 0x1234;
+    }
     for (int y = -r; y <= r; y++) {
         for (int x = -r; x <= r; x++) {
-            if (x * x + y * y <= r * r) {
+            // Big ones (the start-up picture) are cut off at the edges, as the real one does.
+            const bool off = cx + x < 0 || cy + y < 0 || cx + x >= kWidth || cy + y >= kHeight;
+            if (x * x + y * y <= r * r && !(off && r > 100)) {
                 Fill(cx + x, cy + y, cx + x, cy + y, c);
             }
         }
@@ -97,12 +111,35 @@ void FillCircle(int cx, int cy, int r, uint16_t c) {
 using namespace bkshepherd;
 class NamedEffect : public BaseEffectModule {
   public:
-    NamedEffect(const char *name) { m_name = name; }
+    NamedEffect(const char *name) {
+        m_name = name;
+        static const char *modes[] = {"Normal", "Triplet", "Dotted"};
+        static const char *names[] = {"Delay Time", "D Feedback", "Delay Mix", "Delay Mode", "Delay Type", "Delay LPF", "D Spread",
+                                      "Mod Amt",    "Mod Rate",   "Mod Param", "Mod Wave",   "Sync Mod F", "Head Config"};
+        static ParameterMetaData data[13];
+        for (int i = 0; i < 13; i++) {
+            data[i].name = names[i];
+            data[i].valueType = i == 3 ? ParameterValueType::Binned : (i == 11 ? ParameterValueType::Bool : ParameterValueType::Float);
+            data[i].valueBinCount = 3;
+            data[i].valueBinNames = modes;
+            data[i].defaultValue.float_value = 0.08f * i;
+            if (i == 3) {
+                data[i].defaultValue.uint_value = 2;
+            }
+        }
+        const int count = strcmp(name, "Delay") == 0 ? 13 : (strcmp(name, "Comp") == 0 ? 5 : (strcmp(name, "Overdrive") == 0 ? 2 : 0));
+        m_paramMetaData = data;
+        if (count > 0) {
+            InitParams(count);
+        }
+    }
 };
 static NamedEffect s_fx[] = {"Comp", "Overdrive", "Chorus", "Delay", "Reverb"};
+static bool s_compHasFoot = false; // pretend the first one is the wah
 namespace bkshepherd::effect_menu {
 int Count() { return 5; }
 BaseEffectModule *Get(int i) { return &s_fx[i]; }
+bool UsesFootPedal(const BaseEffectModule *e) { return s_compHasFoot && e == &s_fx[0]; }
 const char *Group(int) { return "Drive"; }
 int IndexOf(const BaseEffectModule *e) {
     for (int i = 0; i < 5; i++) {
@@ -181,7 +218,7 @@ static void TestSets(PedalView &view, SlotBoard &board, daisy::QSPIHandle &flash
     view.EditPreset(0);
     CHECK(view.PresetsHitAt(100, 100) == PedalView::kSetAdd && view.PresetsHitAt(400, 100) == PedalView::kSetAdd + 1 &&
               view.PresetsHitAt(100, 170) == PedalView::kSetAdd + 2 && view.PresetsHitAt(700, 100) == PedalView::kPresetNone &&
-              view.PresetsHitAt(100, 360) == PedalView::kSetPresetPage && view.PresetsHitAt(400, 360) == PedalView::kPresetNone,
+              view.PresetsHitAt(100, 360) == PedalView::kSetPresetPage && view.PresetsHitAt(400, 360) == PedalView::kPresetSearch,
           "presets to add");
     const int order[] = {8, 2, 1, 5, 2, 6, 0, 9, 4};
     for (int i = 0; i < 9; i++) {
@@ -225,7 +262,7 @@ static void TestSets(PedalView &view, SlotBoard &board, daisy::QSPIHandle &flash
               view.PresetsHitAt(900, 100) == PedalView::kPresetNone && view.PresetsHitAt(800, 100) == PedalView::kPresetEdit + 1,
           "set list tiles");
     view.SetPresetName(0, "GRUNGE WALL OF SOUND");
-    view.ClosePresets(board, -1);
+    view.ClosePresets(board);
     Shot("board");
     CHECK(view.SetEndHitAt(300, 300) == PedalView::kPresetNone, "no end page yet");
     view.ShowSetEnd();
@@ -233,7 +270,7 @@ static void TestSets(PedalView &view, SlotBoard &board, daisy::QSPIHandle &flash
     CHECK(view.SetEndHitAt(300, 300) == PedalView::kSetRestart && view.SetEndHitAt(900, 300) == PedalView::kSetExit &&
               view.SetEndHitAt(900, 100) == PedalView::kPresetNone,
           "end page buttons");
-    view.HidePresetName(board, -1);
+    view.HidePresetName(board);
     CHECK(!view.SetEndShown(), "end page closes");
     view.OpenPresets(board, 0);
     CHECK(view.SetsShown(), "opens on set lists during a gig");
@@ -276,47 +313,352 @@ static void TestText() {
     screen::Fill(0, 0, 1279, 399, screen::kBlack);
 }
 
-// The callback watches the switch; the main loop only looks now and then.
-static void TestSwitch() {
-    PresetSwitch sw(1000);
+// The callback watches the switches; the main loop only looks now and then.
+static void TestSwitches() {
+    PresetSwitches sw(3000);
     std::string seen;
-    uint32_t lastAt = 0;
-    auto run = [&](bool down, uint32_t from, uint32_t to) {
+    uint32_t at = 0;
+    auto run = [&](bool back, bool forward, uint32_t from, uint32_t to) {
         for (uint32_t t = from; t < to; t++) {
-            sw.Update(down, t);
+            sw.Update(back, forward, t);
         }
     };
     auto collect = [&]() {
         seen.clear();
-        PresetSwitch::Event e;
-        while (sw.Next(e, lastAt)) {
-            seen += e == PresetSwitch::Event::Down ? 'D' : (e == PresetSwitch::Event::Tap ? 'T' : 'H');
+        PresetSwitches::Event e;
+        while (sw.Next(e, at)) {
+            seen += e == PresetSwitches::Event::Back ? '<' : (e == PresetSwitches::Event::Forward ? '>' : 'H');
         }
         return seen;
     };
-    run(false, 0, 100);
-    run(true, 100, 180);
-    run(false, 180, 900);
-    CHECK(collect() == "DT" && lastAt == 180, "a quick tap while the main loop is busy is kept, with its time");
-    run(true, 1000, 1700);
-    run(false, 1700, 3000);
-    CHECK(collect() == "DT", "a slow tap seen late is not taken for a hold");
-    run(true, 3000, 3999);
-    CHECK(collect() == "D" && sw.IsDown(), "not a hold yet");
-    run(true, 3999, 6000);
-    run(false, 6000, 6100);
-    CHECK(collect() == "H" && lastAt == 4000 && !sw.IsDown(), "one hold at 1 s, and no tap after it");
-    for (uint32_t i = 0; i < 3; i++) {
-        run(true, 7000 + i * 200, 7100 + i * 200);
-        run(false, 7100 + i * 200, 7200 + i * 200);
+    run(false, false, 0, 100);
+    CHECK(collect().empty(), "nothing pressed");
+    run(false, true, 100, 180);
+    run(false, false, 180, 900);
+    CHECK(collect() == ">" && at == 180, "a quick tap while the main loop is busy is kept, with its time");
+    run(true, false, 1000, 3999);
+    CHECK(collect().empty(), "not a hold yet");
+    run(false, false, 3999, 4100);
+    CHECK(collect() == "<", "just short of a hold is a tap");
+    run(true, false, 5000, 9000);
+    run(false, false, 9000, 9100);
+    CHECK(collect() == "H" && at == 8000, "one hold at 3 s, and no tap after it");
+    run(false, true, 10000, 13500);
+    run(false, false, 13500, 13600);
+    CHECK(collect() == "H", "the other one too");
+    run(false, true, 14000, 14100);
+    run(true, false, 14100, 14200);
+    run(false, false, 14200, 14300);
+    CHECK(collect() == "><", "in the order tapped");
+    for (uint32_t i = 0; i < 100; i++) {
+        run(false, true, 20000 + i * 2, 20001 + i * 2);
+        run(false, false, 20001 + i * 2, 20002 + i * 2);
     }
-    CHECK(collect() == "DTDTDT", "every tap counts");
+    CHECK(collect() == std::string(32, '>'), "far too many: the extra ones are dropped");
+}
+
+// 200 songs saved: finding one by typing part of its name.
+static void TestSearch(SlotBoard &board) {
+    static daisy::QSPIHandle chip;
+    preset_store::Init(&chip);
+    const char *songs[] = {"LITTLE WING", "WISH YOU WERE HERE", "Winging it", "COME AS YOU ARE", "SWING LOW", "LENNY", "PARISIENNE WALKWAYS"};
+    for (const char *song : songs) {
+        preset_store::Add(board, song);
+    }
+    char name[24];
+    while (preset_store::Count() < 200) {
+        snprintf(name, sizeof(name), "SONG %03d", 206 - preset_store::Count());
+        preset_store::Add(board, name);
+    }
+    for (uint32_t a = 0; a < chip.mem.size(); a += 4096) { // kept clear of the program, pictures and set lists
+        const bool ours = (a >= 0x7C0000) || (a >= 0x100000 && a < 0x1C0000);
+        CHECK(ours || chip.mem[a] == 0xFF, "presets stay in their own flash");
+    }
+    preset_store::Init(&chip);
+    CHECK(preset_store::Count() == 200 && !strcmp(preset_store::Get(199)->name, "SONG 007") && preset_store::IdOf(199) == 199, "200 are remembered");
+    PedalView view;
+    view.OpenPresets(board, -1);
+    Shot("list_200");
+    CHECK(view.PresetsHitAt(480, 30) == PedalView::kPresetSearch, "SEARCH button");
+    view.OpenSearch();
+    auto settle = [&]() {
+        for (int i = 0; i < 6; i++) {
+            view.Update(board);
+        }
+    };
+    auto type = [&](const char *text) {
+        for (; *text; text++) {
+            int hits = 0;
+            for (int y = 60; y < 400 && hits == 0; y += 8) { // press the key where it is drawn
+                for (int x = 630; x < 1280 && hits == 0; x += 8) {
+                    if (view.SearchHitAt(x, y) == *text) {
+                        hits++;
+                        view.SearchPress(view.SearchHitAt(x, y));
+                    }
+                }
+            }
+            CHECK(hits == 1, "every key can be pressed");
+        }
+        settle();
+    };
+    auto found = [&](int row) { // name of the preset in a row
+        const int hit = view.SearchHitAt(100, 100 + 64 * row);
+        return hit >= PedalView::kSearchFound ? std::string(preset_store::Get(hit - PedalView::kSearchFound)->name) : std::string();
+    };
+    settle();
+    Shot("search_all");
+    CHECK(found(0) == "COME AS YOU ARE" && found(1) == "LENNY" && view.SearchHitAt(100, 360) == PedalView::kSearchMore, "all of them, A to Z");
+    for (int page = 0; page < 49; page++) {
+        view.SearchPress(PedalView::kSearchMore);
+    }
+    settle();
+    CHECK(found(2) == "Winging it" && found(3) == "WISH YOU WERE HERE", "Z is on the last page");
+    view.SearchPress(PedalView::kSearchMore);
+    CHECK(found(0) == "COME AS YOU ARE", "then round to the start");
+    type("WING");
+    Shot("search_wing");
+    CHECK(found(0) == "Winging it" && found(1) == "LITTLE WING" && found(2) == "SWING LOW" && found(3).empty() &&
+              view.SearchHitAt(100, 300) == PedalView::kSearchNone,
+          "starting with it, then a word starting with it, then anywhere");
+    CHECK(view.SearchHitAt(570, 170) == PedalView::kPresetEdit + 0 && view.SearchHitAt(1200, 30) == PedalView::kSearchBack &&
+              view.SearchHitAt(1000, 30) == PedalView::kSearchClear && view.SearchHitAt(1200, 360) == PedalView::kKeyDelete,
+          "buttons");
+    type("X");
+    Shot("search_none");
+    CHECK(found(0).empty() && view.SearchHitAt(100, 100) == PedalView::kSearchNone, "no match");
+    view.SearchPress(PedalView::kSearchClear);
+    type("YOU ");
+    CHECK(found(0) == "COME AS YOU ARE" && found(1) == "WISH YOU WERE HERE" && found(2).empty(), "with a space");
+    view.SearchPress(PedalView::kSearchClear);
+    type("SONG 12");
+    CHECK(found(0) == "SONG 120" && found(3) == "SONG 123" && view.SearchHitAt(100, 360) == PedalView::kSearchMore, "numbers, over several pages");
+    view.SearchPress(PedalView::kKeyDelete);
+    settle();
+    const std::vector<uint16_t> now = screen::s_page[0];
+    view.OpenSearch();
+    type("SONG 1");
+    CHECK(now == screen::s_page[0], "only drawing what changed gives the same picture");
+
+    // Adding to a set list.
+    set_store::Init(&chip);
+    view.CloseSearch();
+    view.ShowSets(true);
+    view.EditPreset(set_store::Add("GIG"));
+    Shot("set_edit_200");
+    view.OpenSearch();
+    type("LEN");
+    Shot("search_set");
+    CHECK(view.SearchHitAt(570, 100) == PedalView::kSearchFound + 5, "no EDIT there, the whole row adds it");
+    CHECK(set_store::InsertSong(0, 0, 199) && set_store::PresetOf(0, 0) == 199, "a song past the first 64");
+    view.ClosePresets(board);
+    CHECK(!view.SearchOpen() && screen::s_outside == 0, "closed with the page");
+}
+
+// The foot pedal's button on the wah's page, its set-up page, and remembering it.
+static void TestFootSetup(PedalView &view, SlotBoard &board) {
+    using Step = PedalView::FootStep;
+    s_compHasFoot = true;
+    view.OpenKnobPage(board, 0);
+    Shot("knobs_foot");
+    CHECK(view.KnobPageHitAt(100, 300) == 3 && view.KnobPageHitAt(1200, 300) == PedalView::kKnobPageFoot && view.KnobPageHitAt(1200, 100) == 2,
+          "SET UP FOOT PEDAL after the knobs");
+    view.CloseKnobPage(board);
+    s_compHasFoot = false;
+    const std::vector<uint16_t> before = screen::s_page[0];
+    CHECK(view.FootSetup() == Step::None && view.FootSetupHitAt(900, 300) == PedalView::kPresetNone, "not open");
+    view.ShowFootSetup(Step::Heel);
+    for (float reading : {0.0f, 0.8f, 0.3f, 0.301f, 0.9f, 0.62f}) {
+        view.UpdateFootSetup(reading);
+    }
+    Shot("foot_heel");
+    const std::vector<uint16_t> now = screen::s_page[0];
+    view.ShowFootSetup(Step::Heel);
+    view.UpdateFootSetup(0.62f);
+    CHECK(now == screen::s_page[0], "the bar follows");
+    CHECK(view.FootSetupHitAt(300, 300) == PedalView::kFootCancel && view.FootSetupHitAt(900, 300) == PedalView::kFootNext, "buttons");
+    view.ShowFootSetup(Step::NoPedal);
+    view.UpdateFootSetup(0.5f);
+    Shot("foot_none");
+    view.ShowFootSetup(Step::Done);
+    CHECK(view.FootSetupHitAt(300, 300) == PedalView::kPresetNone && view.FootSetupHitAt(900, 300) == PedalView::kFootNext, "only DONE");
+    view.HidePresetName(board);
+    CHECK(view.FootSetup() == Step::None && screen::s_page[0] == before, "and back to the board");
+
+    static daisy::QSPIHandle chip;
+    settings_store::Init(&chip);
+    CHECK(settings_store::Get().footHeel == settings_store::Get().footToe, "not set up on a new chip");
+    settings_store::Settings settings;
+    settings.footToe = 0.5f;
+    settings_store::Save(settings);
+    settings.footHeel = 0.9f;
+    settings_store::Save(settings);
+    settings_store::Init(&chip);
+    CHECK(settings_store::Get().footHeel == 0.9f && settings_store::Get().footToe == 0.5f, "remembered");
+    for (uint32_t a = 0; a < chip.mem.size(); a += 4096) {
+        CHECK(a == 0x7B0000 || chip.mem[a] == 0xFF, "in its own place");
+    }
+    CHECK(screen::s_outside == 0, "nothing off the edge");
+}
+
+// The page for new firmware.
+static void TestFlashPage(PedalView &view, SlotBoard &board) {
+    CHECK(splash::UpdateAt(1160, 28) && splash::UpdateAt(1270, 5) && !splash::UpdateAt(1160, 200) && !splash::UpdateAt(400, 28),
+          "opened from the start-up picture");
+    view.OpenSlider(board, 1, 0);
+    view.CloseSlider();
+    view.Update(board);
+    const std::vector<uint16_t> before = screen::s_page[0];
+    CHECK(view.FlashPageHitAt(900, 300) == PedalView::kPresetNone, "not open");
+    view.ShowFlashPage(false);
+    Shot("flash_page");
+    CHECK(view.FlashPageShown() && !view.SetEndShown() && !view.TunerShown(), "open");
+    CHECK(view.FlashPageHitAt(300, 300) == PedalView::kFlashCancel && view.FlashPageHitAt(900, 300) == PedalView::kFlashStart &&
+              view.FlashPageHitAt(900, 120) == PedalView::kPresetNone,
+          "its buttons");
+    view.HidePresetName(board);
+    CHECK(!view.FlashPageShown() && screen::s_page[0] == before, "CANCEL puts the board back");
+    view.ShowFlashPage(true);
+    Shot("flash_ready");
+    view.ShowPresetName(nullptr, "X");
+    CHECK(!view.FlashPageShown(), "a preset switch leaves it too");
+    view.HidePresetName(board);
+    CHECK(screen::s_outside == 0, "nothing off the edge");
+}
+
+// Every knob of a pedal: opened from the slider, one knob after another adjusted, and the board put back.
+static void TestKnobPage(PedalView &view, SlotBoard &board) {
+    view.CloseSlider();
+    view.Update(board);
+    CHECK(view.ExpandAt(board, 268 + 210, 96) == -1, "two knobs: no expand button");
+    view.OpenKnobPage(board, 1);
+    CHECK(!view.KnobPageOpen(), "and no page");
+    CHECK(view.ExpandAt(board, 772 + 210, 96) == 3 && view.ExpandAt(board, 772 + 210, 70) == 3 && view.ExpandAt(board, 16 + 180, 100) == 0 &&
+              view.ExpandAt(board, 772 + 118, 96) == -1 && view.ExpandAt(board, 772 + 205, 125) == -1 && view.ExpandAt(board, 772 + 210, 60) == -1,
+          "the expand button, clear of the LED, the knob under it and the slider");
+    const std::vector<uint16_t> before = screen::s_page[0];
+    Shot("expand_buttons");
+
+    view.OpenSlider(board, 3, 1);
+    view.Update(board);
+    view.OpenKnobPage(board, 3);
+    CHECK(view.SliderParam() == 1, "carries on with the knob the slider was on");
+    CHECK(view.KnobPageOpen() && view.SliderOpen(), "page open, slider with it");
+    Shot("knobs_13");
+    CHECK(view.SliderHitAt(1030, 30) == PedalView::SliderHit::Plus && view.SliderHitAt(1200, 30) == PedalView::SliderHit::Done &&
+              std::fabs(view.TrackValueAt(980) - 1.0f) < 0.001f,
+          "the full-length slider");
+    CHECK(view.KnobPageHitAt(50, 100) == 0 && view.KnobPageHitAt(1200, 100) == 6 && view.KnobPageHitAt(50, 300) == 7 &&
+              view.KnobPageHitAt(1050, 300) == 12 && view.KnobPageHitAt(1200, 300) == -1 && view.KnobPageHitAt(50, 30) == -1,
+          "where the knobs are");
+    auto fresh = [&]() { // the page as it is now against drawing it all again
+        view.Update(board);
+        const std::vector<uint16_t> now = screen::s_page[0];
+        const int param = view.SliderParam();
+        view.CloseKnobPage(board);
+        view.OpenKnobPage(board, 3);
+        view.ChooseKnob(param);
+        view.Update(board);
+        return now == screen::s_page[0];
+    };
+    view.ChooseKnob(12);
+    CHECK(view.SliderParam() == 12 && fresh(), "another knob, not one of the first four");
+    BaseEffectModule *delay = view.SliderEffect();
+    delay->SetParameterAsMagnitude(12, view.SetSliderValue(0.25f));
+    CHECK(fresh(), "turned");
+    view.ChooseKnob(3);
+    delay->SetParameterAsMagnitude(3, view.StepSlider(-1));
+    CHECK(delay->GetParameterAsBinnedValue(3) == 2 && fresh(), "a choice");
+    delay->SetParameterAsMagnitude(3, view.StepSlider(1));
+    delay->SetParameterAsMagnitude(12, 0.96f);
+    view.ChooseKnob(-1);
+    CHECK(view.SliderParam() == 3, "a tap on nothing changes nothing");
+    view.CloseKnobPage(board);
+    CHECK(!view.SliderOpen() && screen::s_page[0] == before, "the board comes back as it was");
+
+    view.OpenKnobPage(board, 0);
+    CHECK(view.SliderParam() == 0, "straight from the board: the first knob");
+    Shot("knobs_5");
+    BaseEffectModule *none[5] = {};
+    BaseEffectModule *old[5];
+    for (int i = 0; i < 5; i++) {
+        old[i] = board.GetEffectAt(i);
+    }
+    float l, r;
+    board.RequestPreset(none, 0);
+    for (int i = 0; i < 48000; i++) {
+        board.Process(0, 0, l, r);
+    }
+    view.Update(board);
+    CHECK(!view.KnobPageOpen() && !view.SliderOpen(), "closes when its pedal leaves the board");
+    board.RequestPreset(old, 0b00010);
+    for (int i = 0; i < 48000; i++) {
+        board.Process(0, 0, l, r);
+    }
+    view.Update(board);
+    CHECK(screen::s_outside == 0, "nothing off the edge");
+}
+
+static void TestSplash() {
+    std::vector<uint8_t> out(splash_data::kUnpackedBytes);
+    const uint32_t packed = sizeof(splash_data::kPacked);
+    CHECK(Inflate(splash_data::kPacked, packed, out.data(), out.size()), "the start-up picture unpacks");
+    CHECK(!Inflate(splash_data::kPacked, packed, out.data(), out.size() - 2) && !Inflate(splash_data::kPacked, packed - 9, out.data(), out.size()),
+          "too little room, or cut short, is noticed");
+    std::vector<uint8_t> broken(splash_data::kPacked, splash_data::kPacked + packed);
+    for (uint32_t i = 0; i < packed; i += 501) { // must not write past the end or hang, whatever it reads
+        broken[i] ^= 0x5A;
+        Inflate(broken.data(), packed, out.data(), out.size());
+    }
+    screen::s_circlesWrap = true;
+    splash::Show();
+    CHECK(screen::At(0, 640, 380) == screen::kBlack && screen::At(0, 100, 130) != 0x1234, "plain black behind it if the glow fails");
+    screen::s_circlesWrap = false;
+    splash::Show();
+    CHECK(screen::At(0, 0, 0) == splash_data::kBands[0].color && screen::At(0, 860, 20) != screen::kBlack, "the glow");
+    Shot("splash");
+    CHECK(screen::s_outside == 0, "nothing off the edge");
+    screen::Fill(0, 0, 1279, 399, screen::kBlack);
+}
+
+// The tuner page draws only what changed: after any run of readings it must look freshly drawn.
+static void TestTuner(PedalView &view, SlotBoard &board) {
+    auto fresh = [&](const char *note, float cents) {
+        const std::vector<uint16_t> now = screen::s_page[0];
+        view.ShowTuner();
+        view.UpdateTuner(note, cents);
+        return now == screen::s_page[0];
+    };
+    view.ShowTuner();
+    CHECK(view.TunerShown() && view.PresetNameShown() && !view.SetEndShown(), "tuner open");
+    Shot("tuner_empty");
+    for (float c = -60; c <= 60; c += 1.7f) {
+        view.UpdateTuner("F#", c);
+    }
+    view.UpdateTuner("F#", -22);
+    Shot("tuner_flat");
+    CHECK(fresh("F#", -22), "flat");
+    view.UpdateTuner("A", 31);
+    CHECK(fresh("A", 31), "a new note, sharp");
+    view.UpdateTuner("A", 1);
+    Shot("tuner_in_tune");
+    CHECK(fresh("A", 1), "in tune");
+    view.UpdateTuner(nullptr, 1);
+    CHECK(fresh(nullptr, 0), "nothing heard");
+    view.HidePresetName(board);
+    CHECK(!view.TunerShown() && !view.PresetNameShown(), "tuner closed");
+    view.ShowSetEnd();
+    view.ShowTuner();
+    CHECK(view.TunerShown() && !view.SetEndShown(), "tuner over the end page");
+    view.ShowSetEnd();
+    CHECK(!view.TunerShown() && view.SetEndShown(), "and back to it");
+    view.HidePresetName(board);
 }
 
 int main(int argc, char **argv) {
     g_out = argc > 1 ? argv[1] : nullptr;
     TestText();
-    TestSwitch();
+    TestSwitches();
+    TestSplash();
     using namespace preset_store;
     static daisy::QSPIHandle flash;
     SlotBoard board;
@@ -326,11 +668,15 @@ int main(int argc, char **argv) {
     CHECK(Count() == 0, "an erased chip has no presets");
 
     PedalView view;
+    view.DrawAll(board, 0.1f);
+    TestKnobPage(view, board);
+    TestFlashPage(view, board);
+    TestFootSetup(view, board);
     view.OpenPresets(board, -1);
     Shot("empty");
     CHECK(view.PresetsHitAt(900, 30) == PedalView::kPresetSaveNew && view.PresetsHitAt(1200, 30) == PedalView::kPresetBack, "top buttons");
     CHECK(view.PresetsHitAt(100, 100) == PedalView::kPresetNone, "nothing to load yet");
-    view.ClosePresets(board, -1);
+    view.ClosePresets(board);
 
     CHECK(Add(board, "CLEAN") == 0 && Add(board, "BIG SOLO") == 1 && Add(board, "WWWWWWWWWWWWWWWWWWWW") == 2, "presets are added in order");
     view.OpenPresets(board, 1);
@@ -367,17 +713,19 @@ int main(int argc, char **argv) {
     while (Add(board, "MORE") >= 0) {
     }
     CHECK(Count() == kMaxPresets, "every place gets used, gaps too");
-    CHECK(Add(board, "X") == -1 && !Delete(-1) && !Rename(64, "X") && Get(64) == nullptr, "full, and out of range");
-    view.ClosePresets(board, -1);
+    CHECK(Add(board, "X") == -1 && !Delete(-1) && !Rename(256, "X") && Get(256) == nullptr, "full, and out of range");
+    view.ClosePresets(board);
     view.OpenPresets(board, 13);
     Shot("page2");
     CHECK(view.PresetsHitAt(100, 100) == 12, "opens on the loaded preset's page");
     CHECK(view.PresetsHitAt(680, 30) == PedalView::kPresetNextPage && view.PresetsHitAt(900, 30) == PedalView::kPresetNone, "page button; no save when full");
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 20; i++) {
         view.NextPresetPage();
     }
-    CHECK(view.PresetsHitAt(100, 100) == 60 && view.PresetsHitAt(900, 200) == PedalView::kPresetNone, "last page is part full");
+    CHECK(view.PresetsHitAt(100, 100) == 252 && view.PresetsHitAt(900, 200) == PedalView::kPresetNone, "last page is part full");
+    TestTuner(view, board);
     TestSets(view, board, flash);
+    TestSearch(board);
     CHECK(screen::s_outside == 0, "nothing is drawn off the screen");
     if (g_failures == 0) {
         std::printf("All preset tests passed\n");

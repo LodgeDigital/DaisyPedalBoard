@@ -5,7 +5,7 @@ A running record so nothing is lost between work sessions. Newest facts win; cor
 ## What this is
 
 A multi-effects guitar pedal for Eli, built round a Daisy Seed 3. Five effect slots shown on a 7.84" 1280x400 capacitive touchscreen
-(BuyDisplay ER-TFTM0784-2, arrived and working on the bench 2026-12-21), five stomp switches, a sixth PRESET stomp switch (planned), a jog wheel,
+(BuyDisplay ER-TFTM0784-2, arrived and working on the bench 2026-12-21), five stomp switches, two more preset stomp switches either side of the screen (back, forward),
 five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby project: vendor and demo code is reused freely.
 
 ## Decisions
@@ -16,11 +16,9 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
   Boost goes after overdrive.
 - Plain 5 mm LEDs for V1 (red, yellow, white, blue, green for positions 1 to 5). Addressable LEDs may come later.
 - Controls on the real pedal: the **touchscreen is the primary way to set up a preset** (lay out the up to five pedals in order, drag to
-  reorder). The **jog wheel is for changing levels and settings once you are inside one pedal.** No pots on the real pedal.
-  The jog wheel is kept (earlier idea of dropping it is withdrawn).
-- Jog wheel today (prototype only, no screen yet): first turn after a pause only wakes the selection (LED flashes about 2 s); a turn moves
-  the selection; press-and-turn carries the effect along the row. This reorder behaviour is a stand-in for the touchscreen and will call the
-  same SlotBoard move function. Adjusting a pedal's levels with the wheel is not built yet and needs the screen.
+  reorder) and to set its knobs. No pots on the real pedal.
+- **No jog wheel (Anthony, 2026-12-22).** In use the touchscreen did everything it was for. Its place on the case, right of the screen, goes to a
+  second preset footswitch. Older entries below that mention the wheel are history.
 - Effects are chosen from a menu compiled into the firmware (no runtime plugin loading, unlike the pi-Stomp). Order and on/off change while playing.
 - Bench power for playing: power bank USB-A to the screen cable, power bank USB-C to the Seed (C-to-C cable). Laptop only for flashing.
 - Mono signal path: guitar into audio in LEFT (pin 16), amp from audio out LEFT (pin 18). Right channels unused. Verified working on the bench (2026-12-19).
@@ -47,8 +45,10 @@ Seed with USB on the left: top row pins 40 to 21 left to right, bottom row pins 
 |---|---|
 | Footswitches 1 to 5 | D19, D18, D17, D16, D15 = pins 26, 25, 24, 23, 22 (to ground, internal pull-ups) |
 | LEDs 1 to 5 | D28, D27, D26, D25, D24 = pins 35, 34, 33, 32, 31 (330 ohm resistors) |
-| Jog wheel (KY-040) | CLK D21 pin 28, DT D22 pin 29, SW D23 pin 30, + to 3V3D pin 38, GND to rail |
-| Preset switch (planned) | D0 pin 1 |
+| Preset forward switch (right of the screen) | D0 pin 1 (to ground, internal pull-up) |
+| Preset back switch (left of the screen) | D23 pin 30 (to ground, internal pull-up; not yet bench-tested) |
+| Foot pedal | D21 (pin 28) |
+| Free | D4; D22 pin 29 |
 | Ground rail | pin 40 |
 
 **Avoid D29 and D30 (pins 36 and 37) for outputs.** They did not drive an LED on the bench. Cause unknown, not being investigated.
@@ -57,7 +57,8 @@ Not 5 V tolerant: D17, D18, D21, D22, D23. Pin 38 is 3V3D (always 3.3 V). Pin 21
 
 Display pins (verified on the bench 2026-12-21): LT7683 RESET D5, CS D7, SCLK D8, MISO D9, MOSI D10; SSD2828 CS D6, RST D13, SDI D1, SCLK D20;
 GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire table in "Display bring-up results".
-**Unresolved:** D20 is now the SSD2828 clock, so the expression pedal planned on D20 needs another pin.
+D20 is now the SSD2828 clock, so the expression pedal planned there needs another pin: D21 (pin 28), free since the jog wheel went, can read
+an analogue voltage. Coded 2026-12-22 (step 8), not wired yet.
 
 ## Test log
 
@@ -117,7 +118,7 @@ GT911 SCL D11, SDA D12, RST D2, INT D3; backlight D14. D4 is free. Wire-by-wire 
   50 M multiply-adds a second). Bin: pedalboard_picker3.bin.
   Bench 2026-12-21, each on its own: GranDelay 16%, PolyOctave 36%, Pitch 11%, IR 22%. IR = 2 unnamed cab captures (Rhythm, Lead), 1024 taps.
   Anthony 2026-12-21: IR (cab sim, doubles up with a real amp) and PolyOctave (36%) removed too. 26 effects left. Bin: pedalboard_picker4.bin.
-  Looper, Metronome and Tuner removed from the menu too (Anthony 2026-12-21; the tuner opens from a 4 s hold of the preset switch,
+  Looper, Metronome and Tuner removed from the menu too (Anthony 2026-12-21; the tuner opens from a hold of a preset switch,
   so it will need its own tuner instance then). 23 effects + EMPTY = 24 tiles, picker now 6 x 4 with a 16 x 32 font (FONT_LARGE,
   tools/make_font.py). Memory: SRAM 63.1%, SDRAM 22.0%. Bin: pedalboard_picker5.bin, layout preview picker_preview.png.
   "IN SLOT n" on greyed tiles now white (Anthony), name stays grey. Bin: pedalboard_picker6.bin.
@@ -236,12 +237,12 @@ Classic colours (yellow overdrive, light blue chorus, white delay...). Our own l
 A switched-off pedal is drawn darker. The case LEDs are all red in V1, so the pedal colours live on the screen only.
 
 **Knobs.** Each pedal card shows its main 4 controls. Tap a knob: a slider bar drops over the top of the screen (drag, tap - / +,
-or turn the jog wheel); the knob gets a white ring. Done, or a few seconds idle, closes it. Pedals with more controls (Delay has 12)
-keep the rest on a full knobs page for that pedal (6 knobs at a time).
+or tap - / +); the knob gets a white ring. Done, or a few seconds idle, closes it. Pedals with more controls (Delay has 12)
+have a round expand button in the top right corner (Anthony chose it from three, 2026-12-22): a page with every knob of that pedal at once, the slider staying along the top.
 
 **Building a preset (screen 13).** Each slot is a reel: swipe up or down to click through the effect list (grouped by type, plus Empty).
 Effects already used in another slot are skipped (each effect object can only sit in one slot). The sound changes only when a reel stops.
-The jog wheel can turn the selected reel. Clicking from one effect to the next is fine; no smooth spinning needed.
+Clicking from one effect to the next is fine; no smooth spinning needed.
 Moving a pedal: hold and drag; the others slide along (current SlotBoard RequestMove). Swapping (screen 14) is parked until tried in use.
 
 **Presets.** Up to five pedals plus every knob value and on/off state. Named with an on-screen keyboard (screen 10, up to 20 letters).
@@ -251,12 +252,16 @@ Stored in their own flash area with a format version number, so reflashing the f
 "Start this gig" makes the preset switch step through that gig's songs. With no gig running it steps through all presets.
 Stops on the last song ("End of set") rather than looping.
 
-**Preset switch.**
-- Tap: the next song or preset name shows full screen at once. Keep tapping to skip on.
-- Stop tapping: the last name stays up for 1 s, then the sound changes and the pedals reappear.
-- Short hold (about 1 s): back one.
-- Hold 4 s: full-screen tuner, output to the amp muted, "Tap the preset button again to close." One tap closes it.
-- Each timing is one constant in the code, so it is easy to change after Eli tries it.
+**Preset switches (Anthony, 2026-12-22; pedalboard_two_switches_v1.bin, then tuner_v1.bin; bench: both switches work).** Replaces tap = next, hold = back.
+- Right of the screen: forward one. Left of the screen: back one. They act when let go, because holding either one opens the tuner.
+- The next song or preset name shows full screen at once. Keep pressing to skip on. 1 s after the last press the sound changes and the
+  pedals reappear.
+- On the END OF SETLIST page each switch works the button on its side: left RESTART, right EXIT.
+- **Tuner (tuner_v1.bin, bench: works, needle calmed in step 9):** hold either switch for 3 s (Anthony: two switches together is too hard to press standing
+  up). Covers the screen, output silent; a tap of either switch, or of the screen, closes it. The slot switches do nothing meanwhile.
+  tuner.cpp is our own code, not the Q-library tuner module: the callback only filters and stores the guitar, the main loop works out
+  the pitch 20 times a second. On made-up strings, low B to high E 12th fret, it is within 1.2 cents. The "too quiet" level (kQuietest) is a
+  guess to set on the bench. Green within 3 cents.
 
 **Presets, first part (built 2026-12-21, pedalboard_presets_v1.bin, not yet bench-tested).** preset_store.cpp keeps up to 64
 presets in QSPI from 0x7C0000 (one 4 KB sector each: magic, format 1, name, effect names, on/off mask, raw values of up to 16
@@ -270,7 +275,7 @@ Page reworked after Anthony found it confusing (presets_v4.bin, not yet bench-te
 preset to load it; each has an EDIT button for RENAME, REPLACE (save the board over it) and DELETE, the last two needing a second tap.
 Top bar: SAVE BOARD AS NEW (keyboard first, nothing saved on CANCEL), BACK, and PAGE n OF m (12 to a page). Deleting leaves a
 gap in flash that the list skips. tests/presets_test.cpp runs the store on a pretend flash chip and draws each screen as a picture
-(`sh tests/run_tests.sh FOLDER`). Still to do: tuner on a 4 s hold.
+(`sh tests/run_tests.sh FOLDER`).
 
 **Set lists (built 2026-12-21, setlists_v1.bin, Anthony: "working well").** The PRESETS page has two tabs, PRESETS and SET LISTS.
 Tap a set list to start it (loads song 1), EDIT to build it: tap presets on the left to add them in order, tap a song on the right
@@ -278,7 +283,7 @@ to choose it, then EARLIER, LATER or REMOVE; with a song chosen, added presets g
 once. While one runs, the preset switch steps through its songs, stops at each end, and the top bar shows the set list
 and song number; STOP SET LIST goes back to stepping through all presets. A restart forgets which one was running.
 After the last song an END OF SETLIST page stays up until RESTART SETLIST or EXIT SETLIST (Anthony's design, setlists_v2.bin); EXIT is
-highlighted and a press of the preset switch does it too, except in the first 0.5 s, so fast tapping can't overshoot.
+highlighted and a press of the preset switch does it too (since 2026-12-22 the right one; the left one restarts), except in the first 0.5 s, so fast tapping can't overshoot.
 set_store.cpp: up to 12 set lists of 40 songs in QSPI from 0x7A0000, one sector each. Songs hold a preset's sector number, which never
 changes, so renaming carries through; deleting a preset takes it out of every set list first. flash_list.h is the storage code
 presets and set lists share. Songs have no names of their own yet; they show the preset's name.
@@ -296,7 +301,7 @@ pictures load after start-up, so a quick tap then was never seen. preset_switch.
 the main loop acts on them when free. Loading also waits 2 s after a press.
 
 **Other decisions.** No touchscreen lock while playing (he has to crouch to reach it). Delay and reverb tails ring out when switched off:
-SlotBoard must keep processing a switched-off delay or reverb with its input muted until the tail dies (today it cuts the tail).
+SlotBoard keeps processing a switched-off delay or reverb with its input muted until the tail dies (built 2026-12-22).
 
 **Startup splash (decided 2026-12-21).** The finished image is `assets/splash.png` (1280 x 400), shown as soon as the screen
 powers up and kept up while the pedal pictures load. Left: "MULTI BORKER 5000" in white Bungee, with "For Eli, from a very proud Dad"
@@ -319,14 +324,16 @@ So the PCB takes 5 V in once and splits it, and the Seed is just one load on it.
 Power budget at 5 V (worst case):
 - Screen module: up to **630 mA** (datasheet IDD at 5 V, backlight included; module set for 5 V, J29 open). Dimming the backlight with pin 14 lowers it.
 - Seed: roughly 100 to 200 mA (estimate, not in the datasheet; measure it).
-- Five LEDs about 4 mA each, op-amp and jog wheel negligible.
+- Five LEDs about 4 mA each, op-amp negligible.
 - **Total about 0.8 A.** That is over the 500 mA a plain USB port promises, so the pedal needs a **USB-C socket with 5.1 kohm pull-downs on CC1 and CC2**
   and a charger rated **5 V, 2 A or more**. A laptop port is not enough (and caused the whine earlier).
 
 Plan for the PCB:
 - USB-C power-only socket, then a resettable fuse (about 1.5 A hold), a 5 V TVS diode, and bulk capacitance.
 - **Screen branch:** 5 V straight to screen VDD (header pins 3 and 4), with a ferrite bead and 220 to 470 uF near the header. Wide tracks.
-  Optional high-side load switch on this branch driven by a spare Seed pin (D4 is free), so the firmware powers the screen up after the Seed is running.
+  **Fit** a high-side load switch on this branch, off by default (pull-down), driven by D4, so the firmware powers the screen up after the Seed is
+  running and can switch it off and on again if it gets stuck (bench, 2026-12-22: a stuck screen ignored its reset wires; see step 11). While it is
+  off, every signal wire to the screen must be held low, or the screen is half powered through them.
   That also matches the bench finding that the screen must have power before the Seed initialises it.
 - **Seed branch:** 5 V to VIN (pin 39) through the datasheet filter (3.3 ohm 1/4 W or 1 mH, with 100 uF either side; drop is small at Seed current,
   VIN minimum is 4 V). AGND (pin 20) tied to DGND (pin 40) at one point.
@@ -347,7 +354,6 @@ Flashing with the PCB power scheme:
 
 ## Open questions (decide once the screen is here and the UI is being coded)
 
-- Should the jog wheel also reorder pedals, as well as the touchscreen, so both work?
   Possible design: in the arrangement view, turn to select and press-and-turn to carry a pedal (as now); inside a pedal, turn changes the
   selected level; a plain press enters and leaves a pedal. The screen shows which view you are in. Both inputs call the same SlotBoard
   move function, and the board already queues moves, so a drag and a turn cannot collide.
@@ -355,7 +361,6 @@ Flashing with the PCB power scheme:
 
 ## Open items
 
-- Flip the jog wheel direction in code (one line) if wanted.
 - Measure CPU with the screen running, and for the pitch effects and CloudSeed.
 - Start the touchscreen UI (plan above).
 - Move the expression pedal off D20. Measure the display header pin height for the PCB socket.
@@ -390,3 +395,60 @@ Ask before downloading files or widening network access. Personal projects stay 
 - 5: Overdrive, Boost, Chorus, Reverb, Delay (SRV Lenny style; chorus stands in for a Vibratone; reverb time 0.45 / mix 0.25 after he found it too washy)
 - Chorus defaults raised for audibility: Wet 0.85, Depth 0.75, Feedback 0.4 (affects every lineup).
 - Flashing tip: enter the Daisy bootloader with RESET, then tap BOOT while the LED pulses. Holding BOOT during RESET gives the wrong bootloader and the flasher says "incompatible binary".
+
+## Stacked changes of 2026-12-22 (built while Anthony was out; none bench-tested yet)
+
+Each .bin contains the ones before it. Flash in this order: pedalboard_tuner_v1, then
+1. **pedalboard_step1_screen_restart**: `screen::Init()` holds both display chips in reset together first, then sets them up as from
+   cold. An attempt to end the unplugging of the screen at each restart; the cause is a guess (the LT7683 still sending
+   video while the SSD2828 is set up). **Bench, 2026-12-22: works**, about five
+   restarts and a full power cycle with the screen left plugged in. Not enough when only the Seed loses
+   its power: see step 11.
+2. **pedalboard_step2_tails**: Delay, MultiDelay, TapeDelay, DualEcho and Reverb ring out when switched off (`SlotBoard::SetRingsOut`). They
+   stop after 4 s of silence, or are faded out from 15 s. GranDelay is left out (its hold would never stop). They use CPU until
+   they have finished. A preset change that takes the pedal off the board still cuts its tail.
+   Bench, 2026-12-22: the delay rings out as intended; the reverb seemed cut. The real reverb run through the board code on a PC says it
+   isn't: its tail is the same switched off as left on. It is only short (30 dB down in 1.1 s at the usual Time of 0.45, 2.2 s at
+   0.75, 5.3 s at 0.9), and strings that still ring cover it. No change made.
+3. **pedalboard_step3_splash**: `assets/splash.png` at switch-on for at least 3 s while the pedal pictures load. Packed by
+   `tools/make_splash.py` into splash_data.h (42 KB); if the background glow can't be drawn it falls back to plain black.
+4. **pedalboard_step4_all_knobs**: the page of all the knobs, from an ALL KNOBS button on the slider bar (replaced in step 6).
+5. **pedalboard_step5_search**: SEARCH on the presets list and on the setlist page (matches: name starts with it, a word does, anywhere). Room for
+   256 presets instead of 64: numbers 64 and up are at flash 0x100000 to 0x1C0000, the first 64 stay where they were.
+6. **pedalboard_step6_expand**: the round expand button on the 16 pedals with more than four knobs, instead of ALL KNOBS. Those 16
+   pictures are drawn again once after flashing (about 3 s each, the board's own behind the splash).
+7. **pedalboard_step7_update_page**: flashing without opening the case (Anthony, 2026-12-22: no BOOT or RESET buttons on the outside).
+   Tap Update on the start-up picture (since step 12; before that, a 5 s hold on the preset name): a page with CANCEL and START. START restarts the Seed into the Daisy
+   bootloader, which waits for a .bin over the Seed's own USB (`System::ResetToBootloader(DAISY_INFINITE_TIMEOUT)`). Second way in,
+   for when the screen doesn't work: hold both preset switches while switching the power on; the five lights blink three times.
+   If firmware ever fails before that: the bootloader always listens for about 2 s at power-on (`dfu-util -w` waits for it).
+   Needs the Daisy bootloader on the Seed; flashing a .bin never touches it. The screen can't be unplugged in a closed case,
+   so this also depends on step 1 working, or on the D4 load switch.
+8. **pedalboard_step8_wah_v2**: a Wah (own code, `Effect-Modules/wah_module.cpp`): Position, Q, Range, Mode (PEDAL or AUTO), Auto Sens,
+   Level, Foot On/Off (rocking the foot pedal switches it on, 1 s at the heel switches it off; Anthony, 2026-12-22). 24th and last tile that fits on the chooser. A foot pedal on D21 (pin 28) moves it from the audio callback; the knob on the
+   screen catches up when the foot stops. SET UP FOOT PEDAL is on the wah's page of knobs (heel, then toe; either way round); the
+   ends are saved at flash 0x7B0000 (`settings_store`). Until set up, the socket is ignored. The pedals after ParaEQ in the menu
+   get their pictures redrawn once after flashing.
+9. **pedalboard_step9_calm_tuner**: on the bench (2026-12-22, tuner_v1) both preset switches and the tuner worked, but the needle swung
+   about 1 cm (6 cents) either side as the string wavered. `TunerNeedle` (tuner.h) now takes the middle of the last five readings
+   and moves slowly near the note, faster when far off or off to one side for half a second. In the test a 6 cent waver shows as
+   2.3 cents or less, and the needle settles within 0.8 s of a change. The bins for steps 1 to 8 still have the old needle.
+10. **pedalboard_step10_clean_start** (replaces step 9): on the bench (2026-12-22, step 3) the splash worked, but a very brief glitch showed just
+   before it. The light behind the screen was coming on before the splash was drawn. Now it stays off (from the start of the program) until the
+   splash is complete. Likely cause of the glitch, not proven: the splash's big glow circles reach past the off-screen page they are
+   drawn on, and the page before it in the chip's memory is the visible one.
+11. **pedalboard_step11_screen_retry** (replaces step 10): on the bench (2026-12-22, step 10) the Seed's USB was unplugged and plugged back in with
+   the screen still powered. The screen stayed completely dark, RESET didn't help, the footswitch lights still worked. So the program was
+   running and `screen::Init()` kept failing: the LT7683 didn't answer, even after its reset wire was used. Why is not known; a guess is that
+   the chip is left stuck when the unpowered Seed's pins drag on its wires. Step 11 holds both chips in reset from the first moment of the
+   program, and after a failed try holds every wire to the screen low for a second before the next one. If it still fails, a footswitch light
+   blinks: 1 busy or not there, 2 registers don't read back, 3 stuck in its own restart, 4 picture memory doesn't start.
+   **Bench, 2026-12-22 17:37: works.** Seed alone unplugged and plugged back in, screen left powered: 4 starts out of 4, no glitch. (Light 1 is also
+   what blinks when the screen isn't plugged in.) The D4 load switch stays recommended for the PCB as a safety net.
+12. **pedalboard_step12_splash_update**: Anthony (2026-12-23): the 5 s hold worked but is replaced. The start-up picture has "Firmware v12  Update" at
+   the top right; a tap on Update opens the update page. The logo sits 12 px lower, centred in the space under that line. The picture stays
+   for 4 s instead of 3, and touch starts while it shows. The number is `kVersion` in build_date.cpp: raise it with every .bin.
+13. **pedalboard_step13_dedication**: "For Eli, from a very proud Dad" on the start-up picture is 40 px instead of 28 (Anthony, 2026-12-23).
+
+Only one kind of preset: the songs / sounds split was dropped by Anthony (2026-12-22).
+The program now uses 93% of the 480 KB it has to fit in (the splash is 9% of that). If it runs out, move the splash into the flash chip.

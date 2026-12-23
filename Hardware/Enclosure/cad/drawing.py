@@ -38,7 +38,7 @@ for (ya, yb) in [(0, 15), (D - 15, D)]:
     ax.add_patch(Polygon([P(4, ya), P(346, ya), P(346, yb), P(4, yb)], closed=True, fc='#e6edf7', ec=INK, lw=0.9))
 txt(ox + k * 117, oy - k * 7.5, 'REAR FLANGE  (rests on the base plate)', 7, 'center', c='#444')
 txt(ox + k * 117, oy - k * (D - 7.5), 'FRONT FLANGE  (rests on the base plate)', 7, 'center', c='#444')
-txt(ox + k * 175, oy - k * 80, 'underside of the sloped top\n(screen, switch, jog and jack openings not shown)', 7.5, 'center', c='#777')
+txt(ox + k * 175, oy - k * 80, 'underside of the sloped top\n(screen, switch and jack openings not shown)', 7.5, 'center', c='#777')
 XS = [60, 175, 290]; YS = [9, D - 9]
 for x in XS:
     for y in YS:
@@ -108,7 +108,7 @@ notes = [
  "3.  An extruded (pulled-up) thread, or an M3 self-clinching nut, is acceptable instead of a cut thread.",
  "     If extruded, please form it upwards, away from the face that rests on the base plate, and tell us which method you use.",
  "4.  The screw enters from underneath through a 4.5 mm hole in the base plate (a separate part).",
- "5.  Every other hole on this part is plain, not threaded (switch, jog, screen, jack, DC and USB openings).",
+ "5.  Every other hole on this part is plain, not threaded (switch, screen, jack, DC and USB openings).",
  "6.  General tolerances ISO 2768-m. Deburr and break sharp edges.",
 ]
 yy = 51.5

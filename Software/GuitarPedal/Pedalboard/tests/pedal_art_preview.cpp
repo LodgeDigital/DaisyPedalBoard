@@ -5,6 +5,7 @@
 #include "../pedal_art_text.h"
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 int main(int argc, char **argv) {
@@ -14,7 +15,8 @@ int main(int argc, char **argv) {
     static const char *const kLabels[kBodyCount][4] = {
         {"Gain"}, {"Drive", "Level"}, {"Level", "Gain", "Tone", "Type"}, {"Gain", "Level", "Low", "Mid"},
         {"Level", "Bits", "Rate", "Track"}, {"Level", "Ratio", "Thresh", "Attack"}, {"Thresh", "Attack", "Rel", "Hold"},
-        {"100", "200", "400", "800"}, {"Low Hz", "Mid Hz", "Hi Hz", "Low dB"}, {"Wet", "Delay", "Rate", "Depth"},
+        {"100", "200", "400", "800"}, {"Low Hz", "Mid Hz", "Hi Hz", "Low dB"}, {"Pos", "Q", "Range", "Mode"},
+        {"Wet", "Delay", "Rate", "Depth"},
         {"Mix", "Rate", "Depth", "Fdbk"}, {"Mix", "Manual", "Rate", "Depth"}, {"Wave", "Depth", "Freq", "Shape"},
         {"Speed", "Depth"}, {"Wet", "Shape", "Rate", "Stereo"}, {"Wet", "Tempo", "Duty", "Patt"},
         {"Time", "Fdbk", "Mix", "Mode"}, {"Wet", "Left", "Right", "Fdbk"}, {"Time", "Mix", "Repeat", "Mode"},
@@ -32,8 +34,11 @@ int main(int argc, char **argv) {
         while (knobs < 4 && kLabels[i][knobs] != nullptr) {
             knobs++;
         }
+        // These three have exactly four knobs; every other pedal showing four has more.
+        const bool expand = knobs == 4 && strcmp(kBodies[i].name, "Phaser") != 0 && strcmp(kBodies[i].name, "AutoPan") != 0 &&
+                            strcmp(kBodies[i].name, "Chopper") != 0;
         const auto t0 = std::chrono::steady_clock::now();
-        Card(kBodies[i].name, knobs, kLabels[i], px.data(), scratch.data());
+        Card(kBodies[i].name, knobs, kLabels[i], expand, px.data(), scratch.data());
         total += std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count();
         const int ox = (i % cols) * (kW + gap), oy = (i / cols) * (kH + gap);
         for (int y = 0; y < kH; y++) {

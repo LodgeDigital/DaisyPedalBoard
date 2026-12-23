@@ -10,9 +10,17 @@ static const int kHeight = 400;
 // RGB565 colours
 static const uint16_t kBlack = 0x0000, kWhite = 0xFFFF, kGrey = 0x7BEF, kDarkGrey = 0x2945;
 
-/** Set up the controllers and switch the backlight on. False if the screen does not answer
+/** Set up the controllers and clear the screen, with the light behind it still off: draw the first picture,
+    then call LightOn(). False if the screen does not answer
     (unpowered or not wired); safe to call again later to retry. */
 bool Init();
+/** Keep the light off and the screen's chips in reset from the first moment. Before Init(), as early as possible. */
+void HoldOff();
+/** Why the last Init() failed: 1 busy or not there, 2 its registers don't read back, 3 it doesn't finish its own
+    restart, 4 its picture memory doesn't start. 0 if it didn't. */
+int Fault();
+/** Show what has been drawn. */
+void LightOn();
 bool Ready();
 
 void Fill(int x0, int y0, int x1, int y1, uint16_t color);           // inclusive corners

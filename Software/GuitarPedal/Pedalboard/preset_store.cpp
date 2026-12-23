@@ -7,8 +7,9 @@ namespace bkshepherd {
 namespace preset_store {
 namespace {
 
-// The last 256 KB of the 8 MB chip. Raise the format when Preset changes, and keep reading older ones.
-FlashList<Preset, 0x7C0000, kMaxPresets, 0x50525354 /* "PRST" */, 1> s_list;
+// The first 64 are in the last 256 KB of the 8 MB chip, the rest in 768 KB between the program and the
+// pedal pictures (0x100000 to 0x1C0000). Raise the format when Preset changes, and keep reading older ones.
+FlashList<Preset, 0x7C0000, kMaxPresets, 0x50525354 /* "PRST" */, 1, 64, 0x100000> s_list;
 Preset s_buffer; // what gets written (not on the stack: it is ~450 bytes)
 
 // Fill s_buffer from the board.

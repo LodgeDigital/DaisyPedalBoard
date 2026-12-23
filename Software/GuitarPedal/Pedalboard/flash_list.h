@@ -8,11 +8,14 @@ namespace bkshepherd {
 /** A list of small records in the Seed's flash chip, one 4 KB sector each. Deleting one leaves a
     gap in flash that the list skips, so a record never moves: its sector number works as a lasting
     id, while its index is just its place in the list today. Every record starts with the magic
-    number and the format it was saved with. T must start with uint32_t magic, format. Main loop only. */
-template <typename T, uint32_t kBase, int kMax, uint32_t kMagic, uint32_t kFormat> class FlashList {
+    number and the format it was saved with. T must start with uint32_t magic, format. The first kInBase records sit from kBase on, any more from
+    kMoreBase on, so a list can grow without moving what is saved. Main loop only. */
+template <typename T, uint32_t kBase, int kMax, uint32_t kMagic, uint32_t kFormat, int kInBase = kMax, uint32_t kMoreBase = 0>
+class FlashList {
   public:
     static constexpr uint32_t kSector = 4096;
     static_assert(sizeof(T) <= kSector, "a record must fit in one sector");
+    static_assert(kMax <= 256, "ids are kept in one byte");
 
     void Init(daisy::QSPIHandle *flash) {
         m_flash = flash;
@@ -69,7 +72,9 @@ template <typename T, uint32_t kBase, int kMax, uint32_t kMagic, uint32_t kForma
     }
 
   private:
-    static uint32_t Address(int sector) { return kBase + (uint32_t)sector * kSector; }
+    static uint32_t Address(int sector) {
+        return sector < kInBase ? kBase + (uint32_t)sector * kSector : kMoreBase + (uint32_t)(sector - kInBase) * kSector;
+    }
 
     const T *InSector(int sector) const {
         const T *p = (const T *)m_flash->GetData(Address(sector));

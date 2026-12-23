@@ -157,8 +157,12 @@ static void LtSdram()
     RegWrite(0xE4, 0x01);
 }
 
+static int s_fault = 0;  // see Fault()
+static int s_failed = 0; // tries in a row
+
 static bool LtInit()
 {
+    s_fault = 3;
     // software reset: set bit 0 of reg 0x00, wait for it to clear
     RegSet(0x00, 0x01);
     uint32_t t0 = System::GetNow();
@@ -166,6 +170,7 @@ static bool LtInit()
         if(System::GetNow() - t0 > 200)
             return false;
 
+    s_fault = 4;
     LtPll();
     LtSdram();
     if(!WaitStatusSet(0x04, 500)) // SDRAM ready
@@ -454,6 +459,56 @@ static void SetCanvas(uint32_t address)
 static bool s_ready = false;
 static bool s_pinsDone = false;
 
+
+int Fault() { return s_fault; }
+
+void HoldOff()
+{
+    OutInit(backlight, D14, false);
+    OutInit(ltRst, D5, false);
+    OutInit(ssdRst, D13, false);
+}
+
+// As near to unplugging the screen as the Seed can get: every wire to it low for a second, so that nothing
+// keeps a confused chip going through its signal pins. (Its 5 V stays on.)
+static void AllWiresLow()
+{
+    HoldOff();
+    for(GPIO* g : {&ltCs, &ssdCs, &ssdSdi, &ssdSclk, &tpRst, &tpInt})
+        g->Write(false);
+    // The SPI port keeps its own set-up; its clock and data pins are only borrowed as plain outputs. (The
+    // third wire is an output of the screen, so it is left alone.)
+    const Pin pins[2] = {D8, D10};
+    uint32_t before[2];
+    for(int i = 0; i < 2; i++)
+    {
+        GPIO_TypeDef* port = (GPIO_TypeDef*)(GPIOA_BASE + 0x400UL * (uint32_t)pins[i].port);
+        before[i] = (port->MODER >> (2 * pins[i].pin)) & 3;
+        port->BSRR = 1UL << (pins[i].pin + 16); // low
+        port->MODER = (port->MODER & ~(3UL << (2 * pins[i].pin))) | (1UL << (2 * pins[i].pin));
+    }
+    System::Delay(1000);
+    for(int i = 0; i < 2; i++)
+    {
+        GPIO_TypeDef* port = (GPIO_TypeDef*)(GPIOA_BASE + 0x400UL * (uint32_t)pins[i].port);
+        port->MODER = (port->MODER & ~(3UL << (2 * pins[i].pin))) | (before[i] << (2 * pins[i].pin));
+    }
+    InitPins();
+}
+
+void LightOn()
+{
+    System::Delay(60); // three frames, so that the panel is showing the finished picture
+    backlight.Write(true);
+}
+
+static bool Failed(int fault)
+{
+    s_fault = fault;
+    s_failed++;
+    return false;
+}
+
 bool Init()
 {
     if(!s_pinsDone)
@@ -462,26 +517,39 @@ bool Init()
         LtInitSpi();
         s_pinsDone = true;
     }
+    else if(s_failed > 0)
+        AllWiresLow();
     ForgetRegisters();
+    // When the Seed restarts and the screen has kept its power, the LT7683 is still sending it the old
+    // picture. The SSD2828 then gets set up in the middle of that, which never happens after a real
+    // power-up, and was found not to give a picture (the screen had to be unplugged at every restart).
+    // So first stop both chips together, long enough to settle, and let the LT7683 come back idle, as it
+    // is when the power has just come on. (Bench, 2026-12-22: works for RESET, for a
+    // full power cycle and, with the chips held in reset from the start (HoldOff), when only the Seed loses its power.)
+    ltRst.Write(false);
+    ssdRst.Write(false);
+    System::Delay(150);
+    ltRst.Write(true);
+    System::Delay(100);
     SsdReset();
     SsdInit();
     LtHwReset();
     if(!WaitStatusClear(0x02, 500)) // no answer: screen unpowered or not wired
-        return false;
+        return Failed(1);
     // Same link check as bring-up stage 1: a register must read back what was written.
     RegWrite(0x28, 0xA5);
     if(RegRead(0x28) != 0xA5)
-        return false;
+        return Failed(2);
     RegWrite(0x28, 0x5A);
     if(RegRead(0x28) != 0x5A)
-        return false;
+        return Failed(2);
     if(!LtInit())
-        return false;
+        return Failed(s_fault);
+    s_fault = s_failed = 0;
     FillPortrait(0, 0, PORTRAIT_W - 1, PORTRAIT_H - 1, 0x0000);
     SetCanvas(kOffscreen); // clear the off-screen page too
     FillPortrait(0, 0, PORTRAIT_W - 1, PORTRAIT_H - 1, 0x0000);
     SetCanvas(0);
-    backlight.Write(true);
     s_ready = true;
     return true;
 }

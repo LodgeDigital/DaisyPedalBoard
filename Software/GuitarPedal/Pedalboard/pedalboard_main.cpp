@@ -1,11 +1,9 @@
 // Five-slot pedalboard application (build with: make -j8 PEDALBOARD=1).
 //
-// Five footswitches toggle five effects in a row, and the jog wheel selects and re-orders them.
-// The screen shows the five slots (PedalView), a stand-in until the touchscreen UI is written.
-//
-// Effects run at their default settings for now, since this hardware has no knobs and there is no
-// display to edit them on yet. Nothing is saved across power cycles yet either.
+// Five footswitches toggle the effects in the five slots, and two more step back and forward through
+// the presets. Everything else is done on the touchscreen (PedalView).
 
+#include "../Effect-Modules/wah_module.h"
 #include "../Effect-Modules/boost_module.h"
 #include "../Effect-Modules/chorus_module.h"
 #include "../Effect-Modules/compressor_module.h"
@@ -17,15 +15,19 @@
 #include "../Effect-Modules/reverb_module.h"
 #include "../Hardware-Modules/guitar_pedal_board.h"
 #include "util/CpuLoadMeter.h"
-#include "jog_navigator.h"
 #include <atomic>
+#include <new>
 #include "effect_menu.h"
+#include "expression_pedal.h"
 #include "pedal_view.h"
 #include "preset_store.h"
-#include "preset_switch.h"
+#include "preset_switches.h"
 #include "set_store.h"
+#include "settings_store.h"
 #include "screen.h"
 #include "slot_board.h"
+#include "splash.h"
+#include "tuner.h"
 
 using namespace daisy;
 using namespace bkshepherd;
@@ -44,7 +46,6 @@ using namespace bkshepherd;
 GuitarPedalBoard TEXT_SECTION hardware;
 
 SlotBoard board;
-JogNavigator jog;
 
 // Measures how much of each audio block's time the processing uses (1.0 = no time left).
 CpuLoadMeter cpuLoad;
@@ -88,27 +89,52 @@ static void QueueRawParam(BaseEffectModule *effect, int param, uint32_t raw) {
     paramHead.store(head + 1, std::memory_order_release);
 }
 
-// Preset switch (Seed D0, pin 1, to ground like the footswitches): read and timed in the callback, acted on in the main loop.
-static constexpr uint32_t kPresetBackHoldMs = 1000;
-static Switch presetSwitch;
-static PresetSwitch presetPresses(kPresetBackHoldMs);
+// Preset switches, to ground like the footswitches: back one (left of the screen, Seed D23, pin 30) and
+// forward one (right of the screen, Seed D0, pin 1). Holding either opens the tuner. Read and timed in the
+// callback, acted on in the main loop.
+static constexpr uint32_t kTunerHoldMs = 3000;
+static Switch backSwitch, forwardSwitch;
+static PresetSwitches presetPresses(kTunerHoldMs);
 
-// While the knob slider or the pedal picker is open, the jog wheel works the screen instead of moving
-// the selection: the callback passes its clicks and presses to the main loop.
-static std::atomic<bool> jogToScreen{false};
-static std::atomic<int> screenJogSteps{0};
-static std::atomic<bool> screenJogPressed{false};
+// Foot pedal, on Seed D21 (pin 28). It moves the wah straight from the callback; the wah's knob on the screen catches
+// up when it comes to rest, so that the screen isn't redrawn all the time while playing.
+static ExpressionPedal footPedal;
+static WahModule *wah = nullptr;
+
+// Tuner. While it is open the pedal is silent, faded out and in so it doesn't click. The guitar is kept
+// from the pedals too, so nothing played while tuning comes back later as an echo.
+constinit static Tuner DSY_SDRAM_BSS tuner; // constinit: nothing may write to the SDRAM before it is started
+static std::atomic<bool> tunerOpen{false};
+static float muteGain = 1.0f; // audio callback only
+
+static constexpr float kMuteStep = 1.0f / (0.02f * 48000.0f); // 20 ms
+
+static std::atomic<int> screenFault{0}; // 1 to 4 while the screen fails to start (screen::Fault)
 
 static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer out, size_t size) {
     cpuLoad.OnBlockStart();
     hardware.ProcessDigitalControls();
-    presetSwitch.Debounce();
-    presetPresses.Update(presetSwitch.Pressed(), System::GetNow());
+    backSwitch.Debounce();
+    forwardSwitch.Debounce();
+    presetPresses.Update(backSwitch.Pressed(), forwardSwitch.Pressed(), System::GetNow());
+
+    if (footPedal.Update(hardware.seed.adc.GetFloat(0), System::GetNow()) && wah != nullptr) {
+        wah->SetFoot(footPedal.Position());
+    }
+    const bool rocked = footPedal.Rocked(), parked = footPedal.Parked();
+    if (rocked || parked) { // the wah comes on under the foot, and goes off when left at the heel
+        const int slot = wah != nullptr && wah->FootSwitches() && !tunerOpen.load() ? board.FindEffect(wah) : -1;
+        if (slot >= 0 && board.IsEnabled(slot) != rocked) {
+            board.ToggleSlot(slot);
+        }
+    }
 
     // Footswitch N toggles the effect that is currently in position N; so does a tap on its box.
+    // Not while tuning: with no sound, a switch caught by accident would go unnoticed.
+    const bool tuning = tunerOpen.load(std::memory_order_relaxed);
     const uint8_t touchToggles = pendingTouchToggles.exchange(0);
     for (int i = 0; i < GuitarPedalBoard::kFootswitchCount; i++) {
-        if (hardware.switches[i].RisingEdge() || (touchToggles & (1 << i))) {
+        if ((hardware.switches[i].RisingEdge() || (touchToggles & (1 << i))) && !tuning) {
             board.ToggleSlot(i);
         }
     }
@@ -127,33 +153,57 @@ static void AudioCallback(AudioHandle::InputBuffer in, AudioHandle::OutputBuffer
     }
     paramTail.store(tail, std::memory_order_release);
 
-    // Jog wheel: turn to select, press and turn to carry the selected effect along the row.
-    // With the knob slider or the picker open, the screen gets the turns and presses instead.
-    Encoder &wheel = hardware.encoders[GuitarPedalBoard::kJogWheelIndex];
-    if (jogToScreen.load(std::memory_order_relaxed)) {
-        screenJogSteps.fetch_add(wheel.Increment());
-        if (wheel.RisingEdge()) {
-            screenJogPressed.store(true);
-        }
-        jog.Update(0, false, size, board);
-    } else {
-        jog.Update(wheel.Increment(), wheel.Pressed(), size, board);
-    }
-
     // The guitar comes in on the left input and goes to both outputs.
     for (size_t i = 0; i < size; i++) {
         float left;
         float right;
-        board.Process(in[0][i], in[0][i], left, right);
-        out[0][i] = left;
-        out[1][i] = right;
+        if (tuning) {
+            tuner.Write(in[0][i]);
+        }
+        const float target = tuning ? 0.0f : 1.0f;
+        muteGain += muteGain < target ? kMuteStep : (muteGain > target ? -kMuteStep : 0.0f);
+        muteGain = muteGain < 0.0f ? 0.0f : (muteGain > 1.0f ? 1.0f : muteGain);
+        board.Process(in[0][i] * muteGain, in[0][i] * muteGain, left, right);
+        out[0][i] = left * muteGain;
+        out[1][i] = right * muteGain;
     }
 
     for (int i = 0; i < GuitarPedalBoard::kLedCount; i++) {
-        hardware.SetLed(i, jog.LedLevel(i, board.GetLedBrightness(i)));
+        hardware.SetLed(i, board.GetLedBrightness(i));
+    }
+    const int fault = screenFault.load(std::memory_order_relaxed);
+    if (fault > 0 && System::GetNow() % 500 < 250) { // the screen won't start: which light blinks says why
+        hardware.SetLed(fault - 1, board.GetLedBrightness(fault - 1) > 0.5f ? 0.0f : 1.0f);
     }
     hardware.UpdateLeds();
     cpuLoad.OnBlockEnd();
+}
+
+// Restart into the Daisy bootloader, waiting for new firmware over the Seed's USB for as long as it takes: the
+// same as tapping RESET and then BOOT. (System::BootloaderMode::STM would be the chip's own one, which
+// can't take our .bin.) Taking the power off and on again leaves it.
+static void WaitForNewFirmware() {
+    hardware.seed.StopAudio();
+    for (int blink = 0; blink < 6; blink++) { // the pedal's lights blink three times
+        for (int ms = 0; ms < 150; ms++) {
+            for (int i = 0; i < GuitarPedalBoard::kLedCount; i++) {
+                hardware.SetLed(i, blink % 2 == 0 ? 1.0f : 0.0f);
+            }
+            hardware.UpdateLeds();
+            System::Delay(1);
+        }
+    }
+    System::ResetToBootloader(System::BootloaderMode::DAISY_INFINITE_TIMEOUT);
+}
+
+// Both preset switches held down while the power comes on.
+static bool BothPresetSwitchesHeld() {
+    for (int i = 0; i < 20; i++) {
+        System::Delay(5);
+        backSwitch.Debounce();
+        forwardSwitch.Debounce();
+    }
+    return backSwitch.Pressed() && forwardSwitch.Pressed();
 }
 
 int main(void) {
@@ -161,8 +211,19 @@ int main(void) {
     const bool boost = true; // 480 MHz instead of 400 MHz
 
     hardware.Init(blockSize, boost);
-    presetSwitch.Init(seed::D0, 0.f, Switch::TYPE_MOMENTARY, Switch::POLARITY_INVERTED); // to ground, internal pull-up
+    screen::HoldOff(); // until there is something to show
+    // To ground, with the Seed's internal pull-ups.
+    backSwitch.Init(seed::D23, 0.f, Switch::TYPE_MOMENTARY, Switch::POLARITY_INVERTED);
+    forwardSwitch.Init(seed::D0, 0.f, Switch::TYPE_MOMENTARY, Switch::POLARITY_INVERTED);
+    // Before anything else is set up, so that firmware with a fault later on, or a dead screen, can still be
+    // replaced without opening the case.
+    if (BothPresetSwitchesHeld()) {
+        WaitForNewFirmware();
+    }
     const float sampleRate = hardware.AudioSampleRate();
+    // (Memory in the SDRAM isn't set up by itself, so the tuner is made here, not at its definition.)
+    new (&tuner) Tuner();
+    tuner.Init(sampleRate);
 
     // Which five effects the board starts with. Build with `make PEDALBOARD=1 LINEUP=1` (or 2) for another lineup.
     //   0: Compressor, Overdrive, Chorus, Delay, Reverb          (the default)
@@ -171,6 +232,7 @@ int main(void) {
     //   2: Overdrive, Metal, Chorus, Delay, Reverb               (Metal Zone style test: the overdrive tightens, then metal)
     // Every effect in the menu is created and initialised once; the lineup picks five of them.
     effect_menu::Init(sampleRate);
+    wah = static_cast<WahModule *>(effect_menu::Find("Wah"));
 #if PEDALBOARD_LINEUP == 5
     startingEffects[0] = effect_menu::Find("Overdrive");
     startingEffects[1] = effect_menu::Find("Boost");
@@ -240,17 +302,26 @@ int main(void) {
         if (effect_menu::IsStandalone(effect_menu::Get(i))) {
             board.SetStandalone(effect_menu::Get(i));
         }
+        if (effect_menu::RingsOut(effect_menu::Get(i))) {
+            board.SetRingsOut(effect_menu::Get(i)); // switched off, its echoes carry on and die away
+        }
     }
 
     // Everything starts switched off, so powering up gives a clean sound.
     board.Init(sampleRate, hardware.SupportsStereo(), startingEffects, 0);
     board.SetTempo(120);
-    jog.Init(sampleRate);
     board.BeginFadeIn(0.15f); // hide any power-up thump while the codec and analogue stage settle
 
     // CPU load report over USB serial (does not wait for a terminal to be open).
     hardware.seed.StartLog(false);
     cpuLoad.Init(sampleRate, blockSize);
+
+    AdcChannelConfig footConfig;
+    footConfig.InitSingle(seed::D21);
+    hardware.seed.adc.Init(&footConfig, 1);
+    hardware.seed.adc.Start();
+    settings_store::Init(&hardware.seed.qspi);
+    footPedal.SetEnds(settings_store::Get().footHeel, settings_store::Get().footToe); // refused if never set up
 
     hardware.StartAudio(AudioCallback);
 
@@ -263,16 +334,15 @@ int main(void) {
     preset_store::Init(&hardware.seed.qspi);
     set_store::Init(&hardware.seed.qspi);
 
-    // Presets. The preset switch: tap = next preset (its name fills the screen at once; keep tapping
-    // to skip on); 1 s after the last tap the sound changes and the pedals come back. Hold 1 s = back
-    // one. While a set list is running it steps through that instead, stopping at each end.
-    // (Hold 4 s = tuner, coming next.) Each timing is one constant, to tune after Eli tries it.
+    // Presets. Each tap of a preset switch goes back or forward one: its name fills the screen at once
+    // (keep tapping to skip on), and 1 s after the last tap the sound changes and the pedals come
+    // back. While a set list is running they step through that instead, stopping at each end. Holding
+    // either for 3 s opens the tuner; a tap of either, or of the screen, closes it.
     constexpr uint32_t kPresetSettleMs = 1000;
     constexpr uint32_t kNoPresetsShowMs = 1500;
     constexpr uint32_t kSetEndGuardMs = 500;
     int currentPreset = -1, pendingPreset = -1;
     int pendingSong = -1; // the song pendingPreset belongs to, with a set list running
-    bool pressIsForSetEnd = false; // the press going on now was used by the end-of-set-list page
     uint32_t lastPresetStep = 0, overlayHideAt = 0, setEndShownAt = 0;
     auto applyPreset = [&](int index) {
         const preset_store::Preset *p = preset_store::Get(index);
@@ -297,20 +367,24 @@ int main(void) {
     uint32_t lastScreenTry = 0;
     uint32_t lastCpu = System::GetNow();
     [[maybe_unused]] uint32_t lastCpuDrawn = 0;
-    bool screenTried = false;
+    bool screenTried = false, splashShown = false;
+    constexpr uint32_t kSplashMs = 4000; // at least this long: time to tap Update
     // Touch:
-    //  - tap a knob: the slider bar opens across the top for that knob (drag the track, tap - / +,
-    //    or turn the jog wheel; DONE, a jog press or 5 s without a change closes it);
+    //  - tap a knob: the slider bar opens across the top for that knob (drag the track or tap - / +;
+    //    DONE or 5 s without a change closes it);
+    //  - tap the round button in a pedal's top right corner (pedals with more than four knobs): a page of
+    //    all its knobs, until DONE;
     //  - tap a card from the name band down: switch that pedal on or off, like its footswitch;
     //  - tap CHOOSE PEDALS (top bar): the pedal picker covers the screen with the board's pedals already
     //    numbered; tap pedals to choose up to five (numbered in the order tapped, tap again to drop one),
     //    RESET drops them all. DONE puts them on the board in that order, fewer than five spread out with
-    //    gaps (pedals already on keep their on/off state, new ones start off); CANCEL or a jog press
+    //    gaps (pedals already on keep their on/off state, new ones start off); CANCEL
     //    leaves the board as it was;
+    //  - hold a finger on the preset name (top left) for 5 s: the page for putting new firmware on;
     //  - touch one card and lift off over another: move that pedal there (the others slide along).
     // The panel is read only after it signals new data, plus every 25 ms while a finger is down.
     // If the panel stops answering (I2C errors), touch is restarted rather than left dead.
-    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Choose, Presets, PresetsButton, Keyboard, SetEnd };
+    enum class TouchTarget { None, Card, Knob, Track, SliderButton, Picker, Choose, Presets, PresetsButton, Keyboard, SetEnd, Tuner, PageKnob, Search, Expand, FlashPage, FootSetup };
     uint32_t lastTouchPoll = 0;
     uint32_t lastTouchReport = 0;
     uint32_t lastTouchCheck = 0;
@@ -322,6 +396,8 @@ int main(void) {
     int naming = -1; // what the keyboard is naming: a preset, or a set list on that tab; -1 = a new one
     int touchLastX = 0, touchLastY = 0;
     int touchStartX = 0, touchStartY = 0;
+    float footHeel = 0.0f; // the reading at the heel end, while setting the foot pedal up
+    uint32_t lastFootDrawn = 0;
     bool touchMoved = false; // moved more than a wobble since it went down
     bool fingerDown = false;
     uint32_t lastSliderUse = 0;
@@ -331,7 +407,19 @@ int main(void) {
         QueueParamChange(view.SliderEffect(), view.SliderParam(), value);
         lastSliderUse = System::GetNow();
     };
-    auto jogSelection = [&]() { return jog.IsAwake() ? jog.Selected() : -1; };
+    // Add a preset to the set list being edited: after the chosen song (which moves on to the new one), or
+    // at the end.
+    auto addSong = [&](int preset) {
+        const int set = view.EditedPreset(), song = view.ChosenSong();
+        const int at = song >= 0 ? song + 1 : set_store::Get(set)->count;
+        if (set_store::InsertSong(set, at, preset)) {
+            if (song >= 0) {
+                view.ChooseSong(at);
+            } else {
+                view.SongsChanged(at);
+            }
+        }
+    };
     // The end-of-set-list page: back to song 1, or stop the set list and keep the last song's sound.
     auto leaveSetEnd = [&](bool restart) {
         if (restart && set_store::Start(set_store::Running())) {
@@ -339,24 +427,86 @@ int main(void) {
         } else {
             set_store::Stop();
         }
-        view.HidePresetName(board, jogSelection());
+        view.HidePresetName(board);
+    };
+
+    // The tuner covers whatever was showing; the end-of-set-list page comes back afterwards.
+    constexpr uint32_t kTunerEveryMs = 50, kTunerKeepMs = 1500;
+    bool setEndUnderTuner = false;
+    TunerNeedle tunerNeedle;
+    bool tunerHasNote = false;
+    uint32_t lastTunerRead = 0, lastTunerHeard = 0;
+    auto openTuner = [&]() {
+        setEndUnderTuner = view.SetEndShown();
+        if (view.PickerOpen()) {
+            view.ClosePicker(board);
+        }
+        if (view.PresetsOpen()) {
+            view.ClosePresets(board);
+        }
+        view.CloseKnobPage(board);
+        view.CloseSlider();
+        tunerHasNote = false;
+        tunerNeedle.Reset();
+        tuner.Reset();
+        tunerOpen.store(true);
+        view.ShowTuner();
+    };
+    auto closeTuner = [&]() {
+        tunerOpen.store(false);
+        if (setEndUnderTuner) {
+            view.ShowSetEnd();
+        } else {
+            view.HidePresetName(board);
+        }
     };
 
     while (1) {
         const uint32_t now = System::GetNow();
         if (!screen::Ready() && (!screenTried || now - lastScreenTry > 2000)) {
+            const bool triedBefore = screenTried;
             screenTried = true;
             if (screen::Init()) {
+                screenFault.store(0);
                 hardware.seed.PrintLine("screen ready");
                 view.ForgetPicker();
                 view.ForgetArt();
-                view.DrawAll(board, jogSelection(), cpuLoad.GetAvgCpuLoad());
+                bool touchStarted = false, update = false;
+                if (!splashShown) { // only at switch-on, not when the screen comes back later
+                    splashShown = true;
+                    splash::Show();
+                    screen::LightOn();
+                    const uint32_t shownAt = System::GetNow();
+                    touchStarted = screen::TouchStart();
+                    // A tap while a picture loads is not lost: the panel keeps its first report until it is read.
+                    auto updateTapped = [&]() {
+                        int x = 0, y = 0;
+                        return touchStarted && screen::TouchEvent() && screen::ReadTouch(x, y) > 0 && splash::UpdateAt(x, y);
+                    };
+                    for (int i = 0; i < SlotBoard::kSlotCount && !update; i++) {
+                        view.PrepareArt(board, i); // the pedals' pictures load behind it
+                        update = updateTapped();
+                    }
+                    while (!update && System::GetNow() - shownAt < kSplashMs) {
+                        System::Delay(5);
+                        update = updateTapped();
+                    }
+                }
+                if (update) {
+                    view.ShowFlashPage(false); // CANCEL goes on to the board
+                } else {
+                    view.DrawAll(board, cpuLoad.GetAvgCpuLoad());
+                }
                 if (view.SetEndShown()) {
                     view.ShowSetEnd();
                 }
-                hardware.seed.PrintLine(screen::TouchStart() ? "touch ready" : "touch not answering");
+                screen::LightOn(); // already on after the splash
+                hardware.seed.PrintLine(touchStarted || screen::TouchStart() ? "touch ready" : "touch not answering");
             } else {
-                hardware.seed.PrintLine("screen not answering (powered?), retrying");
+                if (triedBefore) { // once is normal while the power comes up
+                    screenFault.store(screen::Fault());
+                }
+                hardware.seed.PrintLine("screen not answering (powered?), fault %d, retrying", screen::Fault());
             }
             lastScreenTry = System::GetNow();
         }
@@ -394,7 +544,15 @@ int main(void) {
                     touchStartSlot = -1;
                     touchStartKnob = -1;
                     touchStartPick = PedalView::kPickNone;
-                    if (view.SetEndShown()) {
+                    if (view.FootSetup() != PedalView::FootStep::None) {
+                        touchTarget = TouchTarget::FootSetup;
+                        touchStartPreset = view.FootSetupHitAt(x, y);
+                    } else if (view.FlashPageShown()) {
+                        touchTarget = TouchTarget::FlashPage;
+                        touchStartPreset = view.FlashPageHitAt(x, y);
+                    } else if (view.TunerShown()) {
+                        touchTarget = TouchTarget::Tuner;
+                    } else if (view.SetEndShown()) {
                         touchTarget = TouchTarget::SetEnd;
                         touchStartPreset = view.SetEndHitAt(x, y);
                     } else if (view.PresetNameShown()) {
@@ -402,12 +560,18 @@ int main(void) {
                     } else if (view.KeyboardOpen()) {
                         touchTarget = TouchTarget::Keyboard;
                         touchStartKey = view.KeyboardHitAt(x, y);
+                    } else if (view.SearchOpen()) {
+                        touchTarget = TouchTarget::Search;
+                        touchStartPreset = view.SearchHitAt(x, y);
                     } else if (view.PresetsOpen()) {
                         touchTarget = TouchTarget::Presets;
                         touchStartPreset = view.PresetsHitAt(x, y);
                     } else if (view.PickerOpen()) {
                         touchTarget = TouchTarget::Picker;
                         touchStartPick = view.PickerHitAt(x, y);
+                    } else if (view.KnobPageOpen() && view.SliderHitAt(x, y) == PedalView::SliderHit::None) {
+                        touchTarget = TouchTarget::PageKnob;
+                        touchStartKnob = view.KnobPageHitAt(x, y);
                     } else {
                         touchStartSlot = PedalView::SlotAt(x, y);
                         touchStartKnob = view.KnobAt(board, touchStartSlot, x, y);
@@ -420,6 +584,8 @@ int main(void) {
                             touchTarget = TouchTarget::Track;
                         } else if (hit != PedalView::SliderHit::None) {
                             touchTarget = TouchTarget::SliderButton;
+                        } else if (view.ExpandAt(board, x, y) >= 0) {
+                            touchTarget = TouchTarget::Expand;
                         } else if (touchStartKnob >= 0) {
                             touchTarget = TouchTarget::Knob;
                         } else if (touchStartSlot >= 0) {
@@ -462,9 +628,9 @@ int main(void) {
                             BaseEffectModule *lineup[SlotBoard::kSlotCount];
                             view.PickerLineup(lineup);
                             board.RequestLineup(lineup);
-                            view.ClosePicker(board, jogSelection());
+                            view.ClosePicker(board);
                         } else if (pick == PedalView::kPickCancel) {
-                            view.ClosePicker(board, jogSelection());
+                            view.ClosePicker(board);
                         } else if (pick == PedalView::kPickReset) {
                             view.PickerClear();
                         } else if (pick >= 0) {
@@ -480,6 +646,29 @@ int main(void) {
                     }
                     break;
                 }
+                case TouchTarget::Search: {
+                    const int hit = view.SearchHitAt(touchLastX, touchLastY);
+                    if (hit != touchStartPreset || hit == PedalView::kSearchNone) {
+                        break;
+                    }
+                    if (hit == PedalView::kSearchBack) {
+                        view.CloseSearch();
+                    } else if (hit >= PedalView::kSearchFound) {
+                        const int preset = hit - PedalView::kSearchFound;
+                        if (view.EditedPreset() < 0) {
+                            applyPreset(preset);
+                            view.ClosePresets(board);
+                        } else { // building a set list: add it, as a tap on the set page would
+                            addSong(preset);
+                            view.CloseSearch();
+                        }
+                    } else if (hit >= PedalView::kPresetEdit) {
+                        view.EditPreset(hit - PedalView::kPresetEdit);
+                    } else {
+                        view.SearchPress(hit);
+                    }
+                    break;
+                }
                 case TouchTarget::Presets: {
                     const int hit = view.PresetsHitAt(touchLastX, touchLastY);
                     if (hit == touchStartPreset) {
@@ -488,10 +677,12 @@ int main(void) {
                             if (edited >= 0) {
                                 view.EditPreset(-1);
                             } else {
-                                view.ClosePresets(board, jogSelection());
+                                view.ClosePresets(board);
                             }
                         } else if (hit == PedalView::kTabPresets || hit == PedalView::kTabSets) {
                             view.ShowSets(hit == PedalView::kTabSets);
+                        } else if (hit == PedalView::kPresetSearch) {
+                            view.OpenSearch();
                         } else if (hit == PedalView::kPresetNextPage || hit == PedalView::kSetPresetPage) {
                             view.NextPresetPage();
                         } else if (hit == PedalView::kPresetSaveNew) {
@@ -516,15 +707,7 @@ int main(void) {
                                 const int tapped = hit - PedalView::kSetSong;
                                 view.ChooseSong(tapped == song ? -1 : tapped);
                             } else if (hit >= PedalView::kSetAdd) {
-                                // After the chosen song (which moves on to the new one), or at the end.
-                                const int at = song >= 0 ? song + 1 : set_store::Get(edited)->count;
-                                if (set_store::InsertSong(edited, at, hit - PedalView::kSetAdd)) {
-                                    if (song >= 0) {
-                                        view.ChooseSong(at);
-                                    } else {
-                                        view.SongsChanged(at);
-                                    }
-                                }
+                                addSong(hit - PedalView::kSetAdd);
                             } else if (hit == PedalView::kSetEarlier || hit == PedalView::kSetLater) {
                                 const int step = hit == PedalView::kSetLater ? 1 : -1;
                                 if (set_store::MoveSong(edited, song, step)) {
@@ -539,7 +722,7 @@ int main(void) {
                             } else if (hit >= 0) {
                                 if (set_store::Start(hit)) {
                                     applyPreset(set_store::PresetOf(hit, 0));
-                                    view.ClosePresets(board, jogSelection());
+                                    view.ClosePresets(board);
                                 } else {
                                     view.EditPreset(hit); // no songs in it yet: add some
                                 }
@@ -555,7 +738,7 @@ int main(void) {
                                 // The board now is this preset.
                                 currentPreset = edited;
                                 view.SetPresetName(edited, preset_store::Get(edited)->name);
-                                view.ClosePresets(board, jogSelection());
+                                view.ClosePresets(board);
                             }
                         } else if (hit == PedalView::kPresetDelete) {
                             if (view.ConfirmPresetAction(hit)) {
@@ -572,7 +755,7 @@ int main(void) {
                             }
                         } else if (hit >= 0) {
                             applyPreset(hit);
-                            view.ClosePresets(board, jogSelection());
+                            view.ClosePresets(board);
                         }
                     }
                     break;
@@ -608,7 +791,7 @@ int main(void) {
                                     currentPreset = saved;
                                     view.SetPresetName(saved, name);
                                 }
-                                view.ClosePresets(board, jogSelection());
+                                view.ClosePresets(board);
                             } else {
                                 // An empty name keeps the one it had.
                                 if (typed[0] != 0 && preset_store::Rename(naming, typed) && naming == currentPreset) {
@@ -629,6 +812,11 @@ int main(void) {
                         view.OpenPresets(board, currentPreset);
                     }
                     break;
+                case TouchTarget::Tuner:
+                    if (view.TunerShown()) {
+                        closeTuner();
+                    }
+                    break;
                 case TouchTarget::Choose:
                     if (view.ChooseButtonAt(touchLastX, touchLastY)) {
                         view.OpenPicker(board);
@@ -643,10 +831,81 @@ int main(void) {
                         sendSliderValue(view.StepSlider(+1));
                         break;
                     case PedalView::SliderHit::Done:
+                        if (view.KnobPageOpen()) {
+                            view.CloseKnobPage(board);
+                        }
                         view.CloseSlider();
                         break;
                     default:
                         break;
+                    }
+                    break;
+                case TouchTarget::FootSetup: {
+                    const int hit = view.FootSetupHitAt(touchLastX, touchLastY);
+                    if (hit != touchStartPreset) {
+                        break;
+                    }
+                    if (hit == PedalView::kFootCancel) { // whatever was set up before still counts
+                        view.HidePresetName(board);
+                    } else if (hit == PedalView::kFootNext) {
+                        switch (view.FootSetup()) {
+                        case PedalView::FootStep::Heel:
+                            footHeel = footPedal.Reading();
+                            view.ShowFootSetup(PedalView::FootStep::Toe);
+                            break;
+                        case PedalView::FootStep::Toe: {
+                            settings_store::Settings settings = settings_store::Get();
+                            const float toe = footPedal.Reading();
+                            if (footPedal.SetEnds(footHeel, toe)) {
+                                settings.footHeel = footHeel;
+                                settings.footToe = toe;
+                                settings_store::Save(settings);
+                                view.ShowFootSetup(PedalView::FootStep::Done);
+                            } else {
+                                footPedal.SetEnds(settings.footHeel, settings.footToe); // as it was before
+                                view.ShowFootSetup(PedalView::FootStep::NoPedal);
+                            }
+                            break;
+                        }
+                        case PedalView::FootStep::NoPedal:
+                            view.ShowFootSetup(PedalView::FootStep::Heel);
+                            break;
+                        default:
+                            view.HidePresetName(board);
+                            break;
+                        }
+                    }
+                    break;
+                }
+                case TouchTarget::FlashPage: {
+                    const int hit = view.FlashPageHitAt(touchLastX, touchLastY);
+                    if (hit != touchStartPreset) {
+                        break;
+                    }
+                    if (hit == PedalView::kFlashCancel) {
+                        view.HidePresetName(board);
+                    } else if (hit == PedalView::kFlashStart) {
+                        tunerOpen.store(true); // fades the sound out
+                        view.ShowFlashPage(true);
+                        System::Delay(50);
+                        WaitForNewFirmware();
+                    }
+                    break;
+                }
+                case TouchTarget::Expand:
+                    if (touchStartSlot >= 0 && view.ExpandAt(board, touchLastX, touchLastY) == touchStartSlot) {
+                        view.OpenKnobPage(board, touchStartSlot);
+                    }
+                    break;
+                case TouchTarget::PageKnob:
+                    if (view.KnobPageHitAt(touchLastX, touchLastY) != touchStartKnob) {
+                        break;
+                    }
+                    if (touchStartKnob == PedalView::kKnobPageFoot) {
+                        view.CloseKnobPage(board);
+                        view.ShowFootSetup(PedalView::FootStep::Heel);
+                    } else {
+                        view.ChooseKnob(touchStartKnob);
                     }
                     break;
                 case TouchTarget::Knob:
@@ -669,41 +928,19 @@ int main(void) {
             }
         }
 
-        // The jog wheel belongs to the screen while the slider or the picker is open (the audio callback
-        // then hands over its clicks). Clockwise turns up; the wheel's counts run the other way
-        // (see Test log), hence the minus. A press closes the slider or cancels the picker.
-        jogToScreen.store(view.SliderOpen() || view.PickerOpen() || view.PresetsOpen() || view.PresetNameShown());
-        const int jogSteps = screenJogSteps.exchange(0);
-        const bool jogPressed = screenJogPressed.exchange(false);
-        if (view.PickerOpen()) {
-            if (jogPressed) {
-                view.ClosePicker(board, jogSelection());
-            }
-        } else if (view.PresetsOpen()) {
-            if (jogPressed) {
-                view.ClosePresets(board, jogSelection());
-            }
-        } else if (view.SliderOpen()) {
-            if (jogSteps != 0) {
-                const int direction = jogSteps > 0 ? -1 : 1;
-                for (int i = 0; i < (jogSteps > 0 ? jogSteps : -jogSteps); i++) {
-                    view.StepSlider(direction, 0.01f);
-                }
-                sendSliderValue(view.SliderValue());
-            }
-            if (jogPressed || (!fingerDown && now - lastSliderUse > kSliderIdleCloseMs)) {
-                view.CloseSlider();
-            }
+        if (view.SliderOpen() && !view.KnobPageOpen() && !fingerDown && now - lastSliderUse > kSliderIdleCloseMs) {
+            view.CloseSlider();
         }
 
-        // Preset switch.
+        // Preset switches.
         auto stepPreset = [&](int step) {
             if (view.PickerOpen()) {
-                view.ClosePicker(board, jogSelection());
+                view.ClosePicker(board);
             }
             if (view.PresetsOpen()) {
-                view.ClosePresets(board, jogSelection());
+                view.ClosePresets(board);
             }
+            view.CloseKnobPage(board);
             view.CloseSlider();
             lastPresetStep = now;
             overlayHideAt = 0;
@@ -737,39 +974,74 @@ int main(void) {
             const preset_store::Preset *p = preset_store::Get(pendingPreset);
             view.ShowPresetName(heading, p != nullptr ? p->name : "?");
         };
-        PresetSwitch::Event event;
+        auto settlePreset = [&]() {
+            if (pendingSong >= 0) {
+                set_store::SetSong(pendingSong);
+                pendingSong = -1;
+            }
+            applyPreset(pendingPreset);
+            pendingPreset = -1;
+        };
+        PresetSwitches::Event event;
         uint32_t at = 0;
         while (!screen::Ready() && presetPresses.Next(event, at)) { // no screen yet: don't save presses up for later
         }
         if (screen::Ready()) {
             while (presetPresses.Next(event, at)) {
-                if (event == PresetSwitch::Event::Down) {
-                    pressIsForSetEnd = view.SetEndShown();
-                    // Tapping quickly through the songs can overshoot, so not in the page's first half second.
-                    if (pressIsForSetEnd && (int32_t)(at - setEndShownAt) >= (int32_t)kSetEndGuardMs) {
-                        leaveSetEnd(false);
+                const int step = event == PresetSwitches::Event::Back ? -1 : +1;
+                if (view.TunerShown()) {
+                    closeTuner();
+                } else if (event == PresetSwitches::Event::Hold) {
+                    if (pendingPreset >= 0) { // tapped just before: that preset loads first
+                        settlePreset();
                     }
-                } else if (!pressIsForSetEnd) {
-                    stepPreset(event == PresetSwitch::Event::Tap ? +1 : -1); // tap: next; short hold: back one
+                    overlayHideAt = 0;
+                    openTuner();
+                } else if (!view.SetEndShown()) {
+                    stepPreset(step);
+                } else if ((int32_t)(at - setEndShownAt) >= (int32_t)kSetEndGuardMs) {
+                    // Each switch works the button on its side: left RESTART, right EXIT. Tapping quickly
+                    // through the songs can overshoot, so not in the page's first half second.
+                    leaveSetEnd(step < 0);
                 }
             }
-            if (pendingPreset >= 0 && !presetPresses.IsDown() && now - lastPresetStep >= kPresetSettleMs) {
-                if (pendingSong >= 0) {
-                    set_store::SetSong(pendingSong);
-                    pendingSong = -1;
-                }
-                applyPreset(pendingPreset);
-                pendingPreset = -1;
-                view.HidePresetName(board, jogSelection());
+            if (pendingPreset >= 0 && now - lastPresetStep >= kPresetSettleMs) {
+                settlePreset();
+                view.HidePresetName(board);
             }
             if (pendingPreset < 0 && overlayHideAt != 0 && (int32_t)(now - overlayHideAt) >= 0) {
                 overlayHideAt = 0;
-                view.HidePresetName(board, jogSelection());
+                view.HidePresetName(board);
             }
         }
 
+        if (footPedal.Settled() && wah != nullptr) {
+            QueueParamChange(wah, WahModule::POSITION, footPedal.Position()); // for the knob on the screen, and presets
+            if (view.SliderOpen() && view.SliderEffect() == wah && view.SliderParam() == WahModule::POSITION) {
+                view.SetSliderValue(footPedal.Position());
+            }
+        }
+        if (view.FootSetup() != PedalView::FootStep::None && now - lastFootDrawn >= 50) {
+            lastFootDrawn = now;
+            view.UpdateFootSetup(footPedal.Reading());
+        }
+
+        if (view.TunerShown() && now - lastTunerRead >= kTunerEveryMs) {
+            lastTunerRead = now;
+            const Tuner::Reading reading = tuner.Read();
+            if (reading.heard) {
+                tunerNeedle.Add(reading);
+                tunerHasNote = true;
+                lastTunerHeard = now;
+            } else if (now - lastTunerHeard >= kTunerKeepMs) {
+                tunerHasNote = false; // the note has died away
+                tunerNeedle.Reset();
+            }
+            view.UpdateTuner(tunerHasNote ? Tuner::NoteName(tunerNeedle.Note()) : nullptr, tunerNeedle.Cents());
+        }
+
         if (screen::Ready()) {
-            view.Update(board, jogSelection());
+            view.Update(board);
             // While nothing is being touched, draw the picker ahead of time, one piece per pass.
             // Then the other pedals' pictures, one at a time (about a second each, so only after two
             // seconds with no finger on the screen; the audio is never held up).
