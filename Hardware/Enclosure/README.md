@@ -3,6 +3,12 @@
 Case for the five-slot touch pedal: two folded steel sheets copied from a Line 6 case, a 3D-printed screen frame
 and two printed support posts. 350 x 160 mm, 60 mm high at the rear and 30 mm at the front (plus 5 mm feet).
 
+![The finished pedal, artist's impression, from the front](pictures/pedal_front.png)
+![The back, artist's impression](pictures/pedal_back.png)
+
+These two pictures show how it should look: satin black, red LEDs, silver footswitches. ChatGPT made them on 2026-12-23 from our 3D model and the
+real screen picture. They are not photos and not to be measured from; the rocker switch and the screw cap are guesses until the parts arrive.
+
 ## Layout
 
 | Folder | What |
@@ -10,6 +16,7 @@ and two printed support posts. 350 x 160 mm, 60 mm high at the rear and 30 mm at
 | `cad/` | CadQuery scripts. `build_case.py` builds both STEP files; `drawing.py` makes the threaded-holes drawing. |
 | `step/` | The two parts to send to a sheet-metal service. **Upload only the two part files**, never the `VIEW_ONLY` assembly (they price each STEP as a part). |
 | `drawings/` | Threaded-holes drawing for Sheet 2 (JLCCNC and PCBWay both ask for it). |
+| `pictures/` | How the finished pedal should look (made with ChatGPT). |
 | `pages/` | HTML source of the Case drawing, the 3D model and the support-post page. Open in a browser (the 3D pages load three.js from a CDN). |
 
 ## Parts
