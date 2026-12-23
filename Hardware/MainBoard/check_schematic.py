@@ -66,6 +66,9 @@ check(where[("U1", "8")] == "AUDIO_3V3" and where[("U1", "4")] == "GND", "op-amp
 check(where[("D1", "1")] == "GND" and where[("D1", "2")] == "AUDIO_3V3" and where[("D1", "3")] == where[("U1", "3")], "protection diodes the right way round")
 check(where[("D2", "1")] == "GND" and where[("D2", "2")] == "3V3" and where[("D2", "3")] == "FOOT_PEDAL", "foot pedal diodes the right way round")
 check(where[seed(18)] == "SEED_TO_AMP", "amp out comes from the Seed's left output")
+middle = where[("D4", "2")]
+check(where[("D4", "1")] == "GND" and middle in (where[("R7", "1")], where[("R7", "2")]) and middle in (where[("R42", "1")], where[("R42", "2")]), "amp out clamp sits between its two resistors")
+check(all(where[(j, p)] == "GND" for j in ("J1", "J2") for p in "RS"), "guitar and amp jacks: ring and sleeve on ground")
 check(where[("J1", "TN")] == "GND", "guitar input is silenced when nothing is plugged in")
 
 finish()

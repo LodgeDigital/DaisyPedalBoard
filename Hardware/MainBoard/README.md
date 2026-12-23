@@ -19,7 +19,8 @@ blocks below match the diagram. The rechargeable power board is separate: ../Pow
    common kind can pick up knocks as sound. Bass still passes down to about 3 to 7 Hz.
 2. **Clean supply.** Filters the Seed's 3.3 V before the guitar chip uses it. R5 and R6 make the half-way voltage the signal rests on.
 3. **Out to the amp.** C7 blocks any steady voltage from reaching the amp, which the breadboard didn't do. R7 protects the
-   Seed if the lead is shorted. R8 stops a pop when plugging in.
+   Seed if the lead is shorted. D4, with R7 and R42 on either side, protects it from static and from something powered plugged in by
+   mistake. It can't protect against an amp's speaker output: nothing on this board can. R8 stops a pop when plugging in.
 4. **Foot pedal.** As in BENCH_BUILD.md, plus D2, which protects D21 (it can't take 5 V).
 5. **Seed.** In sockets, so it can be left out until the voltages are measured, and swapped later.
 6. **5 V in, and the screen's power switch.** 5 V and the battery level come from the power board on a 5-pin plug, wired
@@ -45,7 +46,10 @@ switch is off, for example when only the laptop is plugged in, so the firmware c
 - Check stock again on the day of ordering, above all the ribbon header (XKB X9555WR-2x20, C2682225): only 121 on 2026-12-23. Its drawing matches the
   board's holes and outline. Don't swap it for one with latching arms, such as C2906134: those are about 12 mm longer and 8 mm deeper.
 - `parts_list.csv` is the order list, written by `../build_parts_list.py`. It uses parts without a loading fee wherever that doesn't affect sound
-  or safety. The Neutrik sockets and the Seed's sockets aren't in it: solder them by hand.
+  or safety. JLCPCB fits everything, including the audio jacks and the Seed's two 20-way sockets (Anthony, 2026-12-23).
+- All three jacks are the stereo Neutrik NMJ6HCD2, because JLCPCB had none of the mono NMJ4HCD2. The body is the same; on the guitar and amp jacks
+  the extra contact (ring) is joined to ground, so ordinary mono leads work as usual.
+- `../build_order_files.py` makes the files for the order.
 - D3 is a one-way part. In the board maker's preview its marked end must be on the 5 V side.
 - **The ribbon plug on the screen has no key.** Plugged in the wrong way round it would put 5 V on the touch chip, so it must only go on through the
   keyed window in the right-hand screen retainer.

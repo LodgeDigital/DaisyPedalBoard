@@ -35,11 +35,12 @@ CUSTOM.update({
 
 # ------------------------------------------------------------------ 1. guitar in
 frame("1. GUITAR IN", 5, 5, 63, 32)
-place("Connector_Audio", "AudioJack2_Switch", "J1", "GUITAR IN  Neutrik NMJ4HCD2", 8, 16, ref_at=(0, -4.2), val_at=(3.5, -3.2),
-      fp="Connector_Audio:Jack_6.35mm_Neutrik_NMJ4HCD2_Horizontal")
-wire(pin("J1", "S"), (12, 14)); power("GND", 12, 14, 90)
+# All three jacks are the stereo type, because the board maker can fit that one. The guitar and the amp use a mono plug, so the ring joins ground there
+place("Connector_Audio", "AudioJack3_Switch", "J1", "GUITAR IN  Neutrik NMJ6HCD2", 8, 14, ref_at=(0, -4.2), val_at=(3.5, -3.2),
+      fp="Connector_Audio:Jack_6.35mm_Neutrik_NMJ6HCD2_Horizontal")
+wire(pin("J1", "R"), (12, 14), (12, 12)); wire(pin("J1", "S"), (12, 12)); power("GND", 12, 14, 90)
 wire(pin("J1", "TN"), (12, 17), (12, 19)); power("GND", 12, 19)
-unused("J1", "SN")
+unused("J1", "SN", "RN")
 R("R1", "1k", 17.5, 16, 90)
 wire(pin("J1", "T"), pin("R1", 1))
 wire(pin("R1", 2), (28.5, 16))
@@ -76,14 +77,18 @@ text("Spare half, parked", 104, 31, 1.27)
 
 # ------------------------------------------------------------------ 3. to the amp
 frame("3. OUT TO THE AMP", 5, 34, 62, 50)
-place("Connector_Audio", "AudioJack2_Switch", "J2", "TO AMP  Neutrik NMJ4HCD2", 56, 43, 180, ref_at=(0, -3), val_at=(-2, -4.2),
-      fp="Connector_Audio:Jack_6.35mm_Neutrik_NMJ4HCD2_Horizontal")
+place("Connector_Audio", "AudioJack3_Switch", "J2", "TO AMP  Neutrik NMJ6HCD2", 56, 45, 180, ref_at=(0, -5), val_at=(-2, -6.2),
+      fp="Connector_Audio:Jack_6.35mm_Neutrik_NMJ6HCD2_Horizontal")
 tag("SEED_TO_AMP", 13, 43, "l"); C("C7", "10uF", 18, 43, 90, fp=C12); wire((13, 43), pin("C7", 1))
-R("R7", "470R", 26, 43, 90); wire(pin("C7", 2), pin("R7", 1)); wire(pin("R7", 2), pin("J2", "T"))
-C("C8", "4.7nF 50V", 32, 46); wire((32, 43), pin("C8", 1)); power("GND", *pin("C8", 2))
-R("R8", "100k", 42, 46); wire((42, 43), pin("R8", 1)); power("GND", *pin("R8", 2))
-wire(pin("J2", "S"), (52, 45), (52, 47)); power("GND", 52, 47)
-unused("J2", "SN", "TN")
+# D4 stops anything plugged in by mistake (or static) at about 7 to 10 V either way; R7 and R42 on each side of it keep the current small
+R("R42", "100R", 25, 43, 90); wire(pin("C7", 2), pin("R42", 1))
+place("Device", "D_TVS", "D4", "PESD5V0S1BA", 30, 46.5, 90, fp="Diode_SMD:D_SOD-323", ref_at=(1.2, -0.6), val_at=(3.6, 0.8))
+wire((30, 43), pin("D4", 2)); power("GND", *pin("D4", 1))
+R("R7", "470R", 35.5, 43, 90); wire(pin("R42", 2), pin("R7", 1)); wire(pin("R7", 2), pin("J2", "T"))
+C("C8", "4.7nF 50V", 40, 46); wire((40, 43), pin("C8", 1)); power("GND", *pin("C8", 2))
+R("R8", "100k", 46, 46); wire((46, 43), pin("R8", 1)); power("GND", *pin("R8", 2))
+wire(pin("J2", "R"), (52, 45), (52, 47)); wire(pin("J2", "S"), (52, 47)); power("GND", 52, 47)
+unused("J2", "SN", "RN", "TN")
 
 # ------------------------------------------------------------------ 4. foot pedal
 frame("4. FOOT PEDAL (EXPRESSION)", 5, 52, 62, 70)
