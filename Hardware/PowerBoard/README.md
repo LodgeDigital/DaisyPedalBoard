@@ -37,5 +37,5 @@ At the estimated 0.8 A the pedal would play for roughly 6 hours on 7,800 mAh, an
   C915088, C408355). Both chips' pads match TI's drawings (RGE0024H, RWU0007A). Every part now has a number, in `parts_list.csv` (written by `../build_parts_list.py`).
 - D1 is a one-way part. In the board maker's preview its marked end must be on the USB power side.
 - Measure the real current. First power-up on a bench supply with a current limit, before any battery is connected.
-- Choose the charge light's holder: its hole (8 mm) and place in the back panel are estimates.
+- Try the charge light's hole (4.8 mm, no holder) with a real LED in the printed back panel strip.
 - Try it with the power bank Eli will take to gigs. A bank seen as a plain USB computer port gives only 500 mA, too little for the pedal alone.

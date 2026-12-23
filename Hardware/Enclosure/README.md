@@ -29,9 +29,13 @@ Origin at the rear left of the base. x is across, y is from the rear.
 
 **Sheet 2, wrap**
 - Flange holes: Ø2.5 (M3 tap drill, tapped or clinch nut) at the same six x, y positions
-- Stomp switches: Ø12.5 at x = 35, 105, 175, 245, 315, 122 mm down the slope
+- Stomp switches: Ø12.5 at x = 35, 105, 175, 245, 315, 127 mm down the slope (moved 5 mm to the front on 2026-12-23; the support posts stayed)
 - Preset switches: Ø12.5 at x = 26 (back one) and x = 324 (forward one), 50 mm down the slope (each centred between the case edge and
   the bezel flange edge, at x = 52 and x = 298). The right-hand one replaced the jog wheel's Ø7.5 hole on 2026-12-22; not yet test-fitted.
+- Slot LEDs: Ø4.8 at x = 35, 105, 175, 245, 315, 105.5 mm down the slope: midway between the bezel (93) and the switch nut (118), 10.1 mm clear each side
+- Charge light: Ø4.8 in the rear wall at x = 60, 33 mm above the underside of the base. Unlike the other rear holes, this one is already where the new back panel wants it
+- LEDs have no holders (Anthony, 2026-12-23): a 5 mm LED is pushed up from behind and glued, legs in heat-shrink. By calculation its tip stands about 0.3 mm
+  above the steel. ESTIMATE: the power strip in `printed/back_panel_test/` has 4.7, 4.8 and 5.0 mm holes to try; paint makes a hole smaller
 - Screen cut-out: 230 x 78 centred at x = 175, 50 mm down the slope
 - Rear wall, 30 mm above the lower fold: IN x = 40, OUT x = 80, expression x = 200 (all Ø11.4, placeholder), USB-C panel cable x = 250 (Ø15), DC socket x = 300 (9.4 x 11.8 cut-out plus two Ø2.5 holes)
 

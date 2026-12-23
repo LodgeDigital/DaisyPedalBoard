@@ -18,7 +18,8 @@ JACK_HOLE = 12.0              # Neutrik's drawing gives 11.4 mm; 0.6 mm more let
 DATA = (150, 15.0)            # the screw-cap USB panel cable
 SWITCH = (99, 6.5)            # miniature toggle with a 6 mm or 1/4 inch bush
 USB = (60, 13.2, 7.4)         # opening for the cable's plug body (12.35 x 6.5 at most in the USB-C standard)
-LIGHT = (60, 33.0, 8.0)       # charge light above the USB socket: x, z, hole for a 5 mm LED in a holder. ESTIMATE until the holder is chosen
+LIGHT = (60, 33.0, 4.8)       # charge light above the USB socket: x, z, hole for a 5 mm LED pushed in from behind and glued, no holder. ESTIMATE
+LED_TRIAL = [(112, 4.7), (123, 4.8), (134, 5.0)]   # on the printed power strip only: which hole suits the real LEDs?
 BRACKET = 15.0                # M3 screws either side of the USB socket, for the brackets that hold the power board
 MAIN = (220, 314, 3.0, 103.0)  # x0, x1, y0, y1: 94 x 100. Stops clear of the right preset switch
 POWER = (37, 87, 2.0, 49.0)   # 50 x 47, from PowerBoard/build_board.py. Clear of the left preset switch (x 26) and the toggle
@@ -76,6 +77,7 @@ def strip(x0, x1, z0=3.0, z1=52.0):
     hole(*SWITCH); label(SWITCH[0], "POWER")
     for d in (-BRACKET, BRACKET): hole(USB[0] + d, 3.4)
     hole(LIGHT[0], LIGHT[2], LIGHT[1])
+    for x, d in LED_TRIAL: hole(x, d, 12.0); label(x, str(d), 19.5)
     if x0 < USB[0] < x1:
         s = s.cut(cq.Workplane("XY", origin=(0, 0, -1)).center(*P(USB[0], Z)).slot2D(USB[1], USB[2]).extrude(T + 2))
         label(USB[0], "5V USB-C")
@@ -97,7 +99,7 @@ a.add_patch(Circle((R(DATA[0]), Z), 11, fc="#555", ec="#222")); a.text(R(DATA[0]
 a.add_patch(Circle((R(SWITCH[0]), Z), 5, fc="#bbb", ec="#333")); a.add_patch(Rectangle((R(SWITCH[0]) - 1.5, Z), 3, 11, fc="#eee", ec="#333")); a.text(R(SWITCH[0]), 40, "ON / OFF", ha="center", fontsize=11, weight="bold")
 a.add_patch(FancyBboxPatch((R(USB[0]) - 4, Z - 1), 8, 2, boxstyle="round,pad=2.7", fc="black"))
 for d in (-BRACKET, BRACKET): a.add_patch(Circle((R(USB[0]) + d, Z), 2.6, fc="#999", ec="#333"))
-a.add_patch(Circle((R(LIGHT[0]), LIGHT[1]), 3.5, fc="#d22", ec="#333")); a.text(R(LIGHT[0]) + 8, LIGHT[1], "charge light", va="center", fontsize=9)
+a.add_patch(Circle((R(LIGHT[0]), LIGHT[1]), 2.4, fc="#d22", ec="#333")); a.text(R(LIGHT[0]) + 8, LIGHT[1], "charge light", va="center", fontsize=9)
 a.text(R(USB[0]), 43, "5V USB-C", ha="center", fontsize=11, weight="bold")
 b.set_title("Inside, seen from above with the lid off (back of the pedal at the top)", loc="left", fontsize=15, weight="bold")
 b.add_patch(Rectangle((0, 0), 350, 160, fc="#f3f4f6", ec="#333", lw=1.5))
@@ -119,7 +121,7 @@ b.text(JP1_X, 50, "screen plug", color="white", rotation=90, ha="center", va="ce
 b.text((BOX_X0 + PLUG_X1 - 4) / 2, 62, "board plug", color="white", rotation=90, ha="center", va="center", fontsize=9, zorder=9)
 b.text(326, 71, "ribbon\nslack", ha="center", va="center", fontsize=9.5, zorder=9, weight="bold")
 for x in (140, 210): b.add_patch(FancyBboxPatch((x - 4, 97), 8, 24, boxstyle="round,pad=4", fc="#ddd", ec="#888"))
-for x in (35, 105, 175, 245, 315): b.add_patch(Circle((x, 122 * C), 9, fc="#ccc", ec="#555"))
+for x in (35, 105, 175, 245, 315): b.add_patch(Circle((x, 127 * C), 9, fc="#ccc", ec="#555"))
 for x in (26, 324): b.add_patch(Circle((x, 50 * C), 9, fc="#ccc", ec="#555", alpha=.85))
 b.text(175, 146, "seven footswitches, on plug-in leads", ha="center", fontsize=11, color="#444")
 for ax, h in ((a, 62), (b, 162)): ax.set_xlim(-3, 353); ax.set_aspect("equal"); ax.axis("off")

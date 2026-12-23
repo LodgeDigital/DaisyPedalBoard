@@ -5,6 +5,7 @@ import cadquery as cq
 T1, RIN1 = 1.0, 0.8     # sheet 1 (base + walls): 1 mm, inner R 0.8 -> outer R 1.8 mm (JLCCNC standard)
 T2, RIN2 = 1.5, 1.25    # sheet 2 (wrap): 1.5 mm, inner R 1.25 -> outer R 2.75 mm (JLCCNC standard)
 W, D = 350.0, 160.0
+LED = 4.8               # 5 mm LEDs pushed up from behind and glued, no holders: only the domed tip goes in. ESTIMATE until a test print
 HR, HF = 60.0, 30.0            # body height rear / front (feet not modelled)
 th = math.atan2(HR - HF, D)    # top slope angle
 c, s = math.cos(th), math.sin(th)
@@ -114,12 +115,14 @@ rear = ycyl(40, ZJ, 11.4).union(ycyl(80, ZJ, 11.4)).union(ycyl(200, ZJ, 11.4)).u
 dc = (cq.Workplane("XZ", origin=(0, -2, 0)).moveTo(295.3, ZJ - 7.1).lineTo(304.7, ZJ - 7.1).lineTo(304.7, ZJ)
       .threePointArc((300, ZJ + 4.7), (295.3, ZJ)).close().extrude(-6))
 rear = rear.union(dc).union(ycyl(300, ZJ + 6.5, 2.5)).union(ycyl(300, ZJ - 9.0, 2.5))
+rear = rear.union(ycyl(60, 33.0, LED))     # charge light, above the USB power socket (same place as in build_back_panel.py)
 wrap = wrap.cut(rear)
 # holes in the sloped top, cut square to the sheet. (x, s): s = distance down the slope from the rear top fold
 tp = cq.Plane(origin=(0, 0, HR), xDir=(1, 0, 0), normal=tuple(n_up))
 def top_ws(): return cq.Workplane(tp).workplane(offset=-4)
-top = top_ws().pushPoints([(x, 122) for x in (35, 105, 175, 245, 315)]).circle(6.25).extrude(8)       # stomp switches 12.5 mm
+top = top_ws().pushPoints([(x, 127) for x in (35, 105, 175, 245, 315)]).circle(6.25).extrude(8)       # stomp switches 12.5 mm
 top = top.union(top_ws().pushPoints([(26, 50), (324, 50)]).circle(6.25).extrude(8))                      # preset switches: back, forward
+top = top.union(top_ws().pushPoints([(x, 105.5) for x in (35, 105, 175, 245, 315)]).circle(LED / 2).extrude(8))   # slot LEDs, midway between the bezel edge (93) and the switch nut (118, corner of an 18 mm nut)
 top = top.union(top_ws().center(175, 50).rect(230, 78).extrude(8).edges("|Z").edges().fillet(0.01) if False else
                 top_ws().center(175, 50).rect(230, 78).extrude(8))                                    # screen cut-out
 wrap = wrap.cut(top)

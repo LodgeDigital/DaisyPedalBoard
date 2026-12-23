@@ -211,11 +211,11 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
   // sloped top
   var top=new THREE.Group();top.position.set(0,HR,0);top.rotation.x=T;wrap.add(top);
 
-  var sw=[35,105,175,245,315], swZ=120, ledZ=101.5, scr={x:175,z:49};
+  var sw=[35,105,175,245,315], swZ=124.8, postZ=120, ledZ=103.7, scr={x:175,z:49};
   var panelShape=new THREE.Shape();
   panelShape.moveTo(0,0);panelShape.lineTo(W,0);panelShape.lineTo(W,-L);panelShape.lineTo(0,-L);panelShape.lineTo(0,0);
   function circleHole(x,z,r){var h=new THREE.Path();h.absarc(x,-sOf(z),r,0,Math.PI*2,true);panelShape.holes.push(h);}
-  sw.forEach(function(x){circleHole(x,swZ,6.25);circleHole(x,ledZ,2.6);});
+  sw.forEach(function(x){circleHole(x,swZ,6.25);circleHole(x,ledZ,2.4);});
   circleHole(26,49,6.25);circleHole(324,49,6.25);
   (function(){var cx=scr.x,cy=-sOf(scr.z),w=115,h=39;var r=new THREE.Path();
     r.moveTo(cx-w,cy-h);r.lineTo(cx+w,cy-h);r.lineTo(cx+w,cy+h);r.lineTo(cx-w,cy+h);r.lineTo(cx-w,cy-h);panelShape.holes.push(r);})();
@@ -244,7 +244,7 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
   // Printed support posts between the stomp switches. They stand on the base and carry the underside of the
   // top, so they do not depend on how high the switches are set. A foam pad on top takes up the tolerances.
   [140,210].forEach(function(px){
-    var yu=HR-swZ*Math.tan(T)-1.5/COS;                       // underside of the top at this spot
+    var yu=HR-postZ*Math.tan(T)-1.5/COS;                       // underside of the top at this spot
     var PL=34, PW=16, topY=yu-4;                             // slot-shaped post, 34 mm front to back x 16 mm wide; top 4 mm under the lid: 1.5 gap + 2.5 foam
     var sh=new THREE.Shape(), r=PW/2, h=PL/2-r;
     sh.moveTo(r,-h);sh.lineTo(r,h);sh.absarc(0,h,r,0,Math.PI,false);sh.lineTo(-r,-h);sh.absarc(0,-h,r,Math.PI,Math.PI*2,false);
@@ -257,24 +257,24 @@ button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);bord
     }
     g.computeVertexNormals();
     var pm=mat(0xff8a1f,.7,.05);
-    var post=new THREE.Mesh(g,pm);post.position.set(px,0,swZ);root.add(post);
-    add(root,new THREE.CylinderGeometry(2,2,.9,20),pm,px,5.55,swZ+11);   // locating peg, 4 mm, goes into a second hole in the base
-    var pad=new THREE.Group();pad.position.set(px,yu,swZ);pad.rotation.x=T;root.add(pad);
+    var post=new THREE.Mesh(g,pm);post.position.set(px,0,postZ);root.add(post);
+    add(root,new THREE.CylinderGeometry(2,2,.9,20),pm,px,5.55,postZ+11);   // locating peg, 4 mm, goes into a second hole in the base
+    var pad=new THREE.Group();pad.position.set(px,yu,postZ);pad.rotation.x=T;root.add(pad);
     var ps=new THREE.Shape();ps.moveTo(r,-h);ps.lineTo(r,h);ps.absarc(0,h,r,0,Math.PI,false);ps.lineTo(-r,-h);ps.absarc(0,-h,r,Math.PI,Math.PI*2,false);
     var pg=new THREE.ExtrudeGeometry(ps,{depth:2.5,bevelEnabled:false,curveSegments:16});pg.rotateX(Math.PI/2);
     add(pad,pg,rubber,0,0,0);
     // M3 screw from under the base up into the post, at the other end from the peg
-    fast('post',root,new THREE.CylinderGeometry(3,3,1.7,20),px,4.15,swZ-11);
-    fast('post',root,new THREE.CylinderGeometry(1.5,1.5,12,12),px,11,swZ-11);
+    fast('post',root,new THREE.CylinderGeometry(3,3,1.7,20),px,4.15,postZ-11);
+    fast('post',root,new THREE.CylinderGeometry(1.5,1.5,12,12),px,11,postZ-11);
   });
 
-  // LEDs, colour belongs to the position
-  var ledCol=[0xe0392f,0xf2c200,0xf2f2f2,0x2f6fd6,0x3aa655];
+  // slot LEDs, all red, pushed up from behind: the tip is about level with the steel
+  var ledCol=[0xe0392f,0xe0392f,0xe0392f,0xe0392f,0xe0392f];
   sw.forEach(function(x,i){
     var s=sOf(ledZ);
     var m=new THREE.MeshStandardMaterial({color:ledCol[i],emissive:ledCol[i],emissiveIntensity:.9,roughness:.3});
-    add(top,new THREE.SphereGeometry(2.5,20,12,0,Math.PI*2,0,Math.PI/2),m,x,.2,s);
-    add(top,new THREE.CylinderGeometry(2.5,2.5,8,16),m,x,-3.8,s);
+    add(top,new THREE.SphereGeometry(2.5,20,12,0,Math.PI*2,0,Math.PI/2),m,x,-2.2,s);
+    add(top,new THREE.CylinderGeometry(2.5,2.5,8,16),m,x,-6.2,s);
   });
 
   // screen frame (loft of rectangle loops, local coords x, y up, z along slope)
