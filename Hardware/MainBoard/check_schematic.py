@@ -5,40 +5,13 @@
 
 The drawing is exported to a list of connections, which is then compared with the pins in the firmware's own source
 and with the wiring table in PROJECT_NOTES.md (the wiring that works on the bench)."""
-import os, re, subprocess, sys, tempfile
-
+import os, re, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 PB = os.path.join(HERE, "../../Software/GuitarPedal/Pedalboard")
-FPS = os.environ.get("KICAD_FOOTPRINTS", "/usr/share/kicad/footprints")
-bad = []
-def check(ok, what):
-    print(("ok    " if ok else "WRONG ") + what)
-    if not ok:
-        bad.append(what)
+sys.path.insert(0, os.path.join(HERE, ".."))
+from kicad_checking import *
 
-tmp = tempfile.mktemp(suffix=".net")
-subprocess.run(["kicad-cli", "sch", "export", "netlist", f"{HERE}/MainBoard.kicad_sch", "-o", tmp], check=True, stdout=subprocess.DEVNULL)
-text = open(tmp).read()
-nets, where = {}, {}
-for chunk in text[text.index("(nets"):].split("(net (code")[1:]:
-    name = re.search(r'\(name "([^"]*)"', chunk).group(1).lstrip("/")
-    nodes = re.findall(r'\(node \(ref "([^"]+)"\) \(pin "([^"]+)"', chunk)
-    nets[name] = set(nodes)
-    for n in nodes:
-        where[n] = name
-parts = {}
-for chunk in text[text.index("(components"):text.index("(libparts")].split("(comp (ref ")[1:]:
-    fp = re.search(r'\(footprint "([^"]*)"', chunk)
-    parts[chunk.split('"')[1]] = (re.search(r'\(value "([^"]*)"', chunk).group(1), fp.group(1) if fp else "")
-
-def through(node, only="R"):
-    """What a pin reaches on the other side of its two-legged parts."""
-    out = set()
-    for ref, p in nets[where[node]]:
-        if ref[0] == only and p in "12":
-            out.add(where[(ref, "2" if p == "1" else "1")])
-    return out
-
+load(f"{HERE}/MainBoard.kicad_sch")
 seed = lambda n: ("U2", str(n))
 phys = lambda d: d + 1 if d <= 14 else d + 7  # Dn to its numbered pin (Seed 3 datasheet, table 2)
 
@@ -76,12 +49,12 @@ check(all(where[("J5", p)] == "GND" for p in ("1", "2", "13")), "screen grounds 
 check(all(where[("J5", p)] == "5V_SCREEN" for p in ("3", "4")), "screen power 3, 4 comes from the switched 5 V")
 
 print("-- power")
-check([where[("J4", str(n))] for n in (1, 2, 3, 4)] == ["GND", "5V", "5V", "GND"], "power plug is the same either way round")
+check([where[("J4", str(n))] for n in (1, 2, 3, 4, 5)] == ["GND", "5V", "BATT_LEVEL", "5V", "GND"], "power plug is the same either way round")
 check(where[("U3", "1")] == "5V" and where[("U3", "6")] == "5V_SCREEN" and where[("U3", "2")] == "GND", "screen switch: 5 V in, screen out")
 check(where[("U3", "3")] == where[seed(phys(4))] and "GND" in through(("U3", "3")), "screen switch is worked by D4, and off until the Seed asks")
 check("5V" in through(seed(39)), "Seed VIN is fed from 5 V through its filter")
 check(where[seed(20)] == where[seed(40)] == "GND", "both Seed grounds joined")
-check(where[seed(29)] == "POWER_OK" and {"5V", "GND"} <= through(seed(29)), "D22 sees half of the 5 V (it can't take 5 V itself)")
+check(through(seed(29)) == {"BATT_LEVEL"}, "D22 reads the battery level through a resistor")
 fives = {n for net in ("5V", "5V_SCREEN") for n in nets[net] if n[0] == "U2"}
 check(not fives, "no Seed signal pin sits on 5 V")
 
@@ -94,23 +67,4 @@ check(where[("D2", "1")] == "GND" and where[("D2", "2")] == "3V3" and where[("D2
 check(where[seed(18)] == "SEED_TO_AMP", "amp out comes from the Seed's left output")
 check(where[("J1", "TN")] == "GND", "guitar input is silenced when nothing is plugged in")
 
-print("-- parts")
-missing = [r for r, (v, f) in parts.items() if not f and r[0] != "#"]
-check(not missing, f"every part has a footprint {missing}")
-for r, (v, f) in sorted(parts.items()):
-    lib, name = f.split(":")
-    if lib == "Pedal":
-        print(f"note  {r}: footprint {name} is drawn with the board layout")
-        continue
-    path = f"{FPS}/{lib}.pretty/{name}.kicad_mod"
-    if not os.path.exists(path):
-        check(False, f"{r}: no footprint {f}"); continue
-    pads = set(re.findall(r'\(pad "?([^" ]+)"?', open(path).read()))
-    want = {p for (ref, p) in where if ref == r}
-    if not want <= pads:
-        check(False, f"{r}: pins {want - pads} are not on {name}")
-sch = open(f"{HERE}/MainBoard.kicad_sch").read()
-lonely = [x for x in nets.values() if len(x) < 2]
-check(len(lonely) == sch.count("(no_connect"), f"the only unconnected pins are the {len(lonely)} marked with a cross")
-print(f"\n{len(parts)} parts, {len(nets)} connections, {len(bad)} wrong")
-sys.exit(bool(bad))
+finish()

@@ -2,10 +2,10 @@
 
 The circuit for the board behind the right half of the case: the Seed, the three audio sockets, the screen's ribbon and the plugs
 for the switches and LEDs. **It is a drawing only: no board layout yet, and nothing here has been built.** The numbered
-blocks below match the diagram. The power board (USB-C socket, fuse, on/off switch) is separate and not drawn yet.
+blocks below match the diagram. The rechargeable power board is separate: ../PowerBoard.
 
 - `MainBoard.kicad_sch`: the diagram, for KiCad 7 or later. `Pedal.kicad_sym`: the Seed, screen and power switch symbols.
-- `build_schematic.py` draws it. `check_schematic.py` compares every connection with the pins in the firmware's source and with
+- `build_schematic.py` draws it, with `../kicad_drawing.py`. `check_schematic.py` compares every connection with the pins in the firmware's source and with
   the bench wiring table in PROJECT_NOTES.md. Run it after every change.
 
 ## What each block does
@@ -19,20 +19,21 @@ blocks below match the diagram. The power board (USB-C socket, fuse, on/off swit
    Seed if the lead is shorted. R8 stops a pop when plugging in.
 4. **Foot pedal.** As in BENCH_BUILD.md, plus D2, which protects D21 (it can't take 5 V).
 5. **Seed.** In sockets, so it can be left out until the voltages are measured, and swapped later.
-6. **5 V in, and the screen's power switch.** 5 V comes from the power board on a 4-pin plug, wired ground, 5 V, 5 V, ground, so a cable
-   made either way round is safe, and a 2-pin switch lead can't go in it. U3 lets the Seed turn the screen's power off and on, so a stuck screen
+6. **5 V in, and the screen's power switch.** 5 V and the battery level come from the power board on a 5-pin plug, wired
+   ground, 5 V, battery level, 5 V, ground, so a cable made either way round is safe, and a 2-pin switch lead can't go in it. U3 lets the Seed turn the screen's power off and on, so a stuck screen
    can be restarted without unplugging anything. It is off until the Seed asks. R13 is 1 ohm, not the Seed datasheet's 3.3, so that the
    Seed keeps enough voltage from a weak charger.
 7. **Screen.** The pin numbers match the screen's own socket (JP1). The small resistors calm the fast signals along the ribbon.
 8. **Seven footswitches**, each with its own 2-pin JST XH plug. The resistor and capacitor filter out static and contact bounce.
 9. **Five LEDs**, each with its own 2-pin plug. Pin 1 is +. 330 ohm: all five LEDs are red (Anthony, 2026-12-23).
-10. **Test points**, and a signal on D22 that tells the Seed whether the charger is plugged in, or only the laptop.
+10. **Test points**, and the battery level, which the Seed reads on D22.
 
 ## Needs a firmware change
 
 Today's firmware never touches D4, so on this board the screen would stay dark. The firmware must set D4 high before it starts the
 screen, with the screen's signal wires held low until then. It does no harm on the breadboard, where D4 is not connected.
-D22 is optional: with it, the firmware can leave the screen alone when only the laptop is plugged in.
+D22 reads half the battery's voltage (about 1.5 to 2.1 V) for a battery symbol on the screen. It reads zero when the pedal's
+switch is off, for example when only the laptop is plugged in, so the firmware can then leave the screen alone.
 
 ## To settle before the board is laid out
 

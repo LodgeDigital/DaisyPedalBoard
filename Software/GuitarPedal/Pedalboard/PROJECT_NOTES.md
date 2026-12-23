@@ -343,6 +343,9 @@ Plan for the PCB:
 - Firmware: until the load switch exists, wait (or retry) a few hundred ms before initialising the screen, since both power up together.
 - Still to do: measure the real current of the Seed and of the screen at full and dimmed backlight.
 
+**Rechargeable (Anthony, 2026-12-23).** The pedal gets an internal battery pack, so the power board has charging from the start. Circuit: Hardware/PowerBoard.
+It replaces the USB-only plan above and below.
+
 **Two boards (Anthony, 2026-12-23).** Jacks and power socket sit on the boards, at the back wall. A main board (jacks, Seed, input buffer) and a small
 power board at the other end, to keep a later battery charger's switching noise away from the guitar input. The power board starts as USB only;
 a battery version (ready-made protected pack, not loose cells) can replace it without changing the main board or the case. The Seed sits in

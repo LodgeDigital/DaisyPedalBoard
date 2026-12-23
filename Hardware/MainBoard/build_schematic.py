@@ -3,71 +3,14 @@
 
     python3 build_schematic.py          # writes the KiCad files next to this script
 
-Needs KiCad's own symbol library (Debian/Ubuntu: apt install kicad-symbols). Positions are in units of 2.54 mm.
 The connections are checked by check_schematic.py. Once someone edits the drawing by hand in KiCad, that file is
 the master and this script should not be run again."""
-import math, os, re, uuid
-
+import os, sys
 HERE = os.path.dirname(os.path.abspath(__file__))
-SYMS = os.environ.get("KICAD_SYMBOLS", "/usr/share/kicad/symbols")
-G = 2.54
-NAME = "MainBoard"
-uid = lambda key: str(uuid.uuid5(uuid.NAMESPACE_URL, "mainboard/" + key))
-ROOT = uid("root")
+sys.path.insert(0, os.path.join(HERE, ".."))
+from kicad_drawing import *
 
-# ------------------------------------------------------------------ symbols
-def block(text, start):
-    """The bracketed expression that starts at text[start]."""
-    depth, quoted, i = 0, False, start
-    while True:
-        c = text[i]
-        if quoted:
-            if c == "\\":
-                i += 1
-            elif c == '"':
-                quoted = False
-        elif c == '"':
-            quoted = True
-        elif c == "(":
-            depth += 1
-        elif c == ")":
-            depth -= 1
-            if depth == 0:
-                return text[start:i + 1]
-        i += 1
-
-def library_symbol(lib, name):
-    text = open(f"{SYMS}/{lib}.kicad_sym").read()
-    body = block(text, text.index(f'(symbol "{name}"'))
-    parent = re.search(r'\(extends "([^"]+)"\)', body)
-    if parent:  # a variant: take the parent's drawing under this name
-        p = parent.group(1)
-        body = block(text, text.index(f'(symbol "{p}"')).replace(f'(symbol "{p}', f'(symbol "{name}')
-    return body.replace(f'(symbol "{name}"', f'(symbol "{lib}:{name}"', 1)
-
-def box_symbol(name, left, right, half_w, ref="U"):
-    """A plain box with named pins. left/right: (number, name, type) or None for a gap, from the top down."""
-    rows = max(len(left), len(right))
-    top = (rows - 1) / 2 * G
-    top = round(top / G) * G
-    s = [f'(symbol "Pedal:{name}" (pin_names (offset 1.016)) (in_bom yes) (on_board yes)',
-         f'(property "Reference" "{ref}" (at 0 {top + 5.08:.2f} 0) (effects (font (size 1.27 1.27))))',
-         f'(property "Value" "{name}" (at 0 {top + 3.81:.2f} 0) (effects (font (size 1.27 1.27))))',
-         '(property "Footprint" "" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))',
-         '(property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) hide))',
-         f'(symbol "{name}_0_1" (rectangle (start {-half_w} {top + G:.2f}) (end {half_w} {top - rows * G:.2f}) '
-         '(stroke (width 0.254) (type default)) (fill (type background))))', f'(symbol "{name}_1_1"']
-    for side, pins in ((-1, left), (1, right)):
-        for i, p in enumerate(pins):
-            if p:
-                x = side * (half_w + G)
-                s.append(f'(pin {p[2]} line (at {x:.2f} {top - i * G:.2f} {0 if side < 0 else 180}) (length {G}) '
-                         f'(name "{p[1]}" (effects (font (size 1.27 1.27)))) '
-                         f'(number "{p[0]}" (effects (font (size 1.27 1.27)))))')
-    s.append("))")
-    return "\n".join(s)
-
-io, pw, po, inp, out, ps = "bidirectional", "power_in", "power_out", "input", "output", "passive"
+start("MainBoard")
 SEED_LEFT = [(i + 1, f"D{i}", io) for i in range(15)] + [
     (16, "AUDIO IN L", inp), (17, "AUDIO IN R", inp), (18, "AUDIO OUT L", out), (19, "AUDIO OUT R", out), (20, "AGND", pw)]
 SEED_RIGHT = [(40, "DGND", pw), (39, "VIN", pw), (38, "3V3 D", po), (37, "D30", io), (36, "D29", io)] + [
@@ -85,113 +28,10 @@ def screen_side(first):
             rows.append(None)
     return rows[:-1]
 
-CUSTOM = {
+CUSTOM.update({
     "SEED3": box_symbol("SEED3", SEED_LEFT, SEED_RIGHT, 15.24),
     "SCREEN_40": box_symbol("SCREEN_40", screen_side(1), screen_side(2), 12.7, "J"),
-    "TPS22918": box_symbol("TPS22918", [(1, "VIN", pw), (3, "ON", inp), (4, "CT", ps)],
-                           [(6, "VOUT", po), (5, "QOD", ps), (2, "GND", pw)], 7.62),
-}
-
-# ------------------------------------------------------------------ drawing
-symbols, items, wires, pins_at = {}, [], [], []
-placed, counters = {}, {}
-
-def pins_of(body, unit):
-    found = {}
-    for m in re.finditer(r'\(symbol "[^":]+_(\d+)_(\d+)"', body):
-        if int(m.group(1)) not in (0, unit):
-            continue
-        sub = block(body, m.start())
-        for p in re.finditer(r"\(pin \w+ \w+", sub):
-            b = block(sub, p.start())
-            x, y, a = map(float, re.search(r"\(at ([-\d.]+) ([-\d.]+) ([-\d.]+)\)", b).groups())
-            found[re.search(r'\(number "([^"]+)"', b).group(1)] = (x, y, a)
-    return found
-
-def place(lib, name, ref, value, x, y, rot=0, unit=1, fp="", ref_at=None, val_at=None, note="", hide_value=False, in_bom=True):
-    lid = f"{lib}:{name}"
-    if lid not in symbols:
-        symbols[lid] = CUSTOM[name] if lib == "Pedal" else library_symbol(lib, name)
-    body, X, Y = symbols[lid], x * G, y * G
-    r = math.radians(rot)
-    where = {}
-    for num, (px, py, pa) in pins_of(body, unit).items():
-        sx = px * math.cos(r) - py * math.sin(r)
-        sy = px * math.sin(r) + py * math.cos(r)
-        # outward direction on the sheet (a pin's angle points from its end into the body)
-        o = math.radians(pa + rot + 180)
-        where[num] = (round((X + sx) / G, 3), round((Y - sy) / G, 3), round(math.cos(o)), -round(math.sin(o)))
-        pins_at.append(where[num][:2])
-    placed.setdefault(ref, {}).update(where)
-    ra = ref_at or ((0, -1.5) if rot % 180 else (1, -0.4))
-    va = val_at or ((0, 1.5) if rot % 180 else (1, 0.6))
-    def prop(key, val, at, hide=False):
-        just = "" if (rot % 180 or ref_at) else " (justify left)"
-        ang = 90 if rot % 180 else 0  # text angles turn with the symbol: this keeps the text level
-        return (f'(property "{key}" "{val}" (at {X + at[0] * G:.2f} {Y + at[1] * G:.2f} {ang}) '
-                f'(effects (font (size 1.27 1.27)){just}{" hide" if hide else ""}))')
-    key = f"{ref}/{unit}"
-    items.append("\n".join([
-        f'(symbol (lib_id "{lid}") (at {X:.2f} {Y:.2f} {rot}) (unit {unit}) (in_bom {"yes" if in_bom else "no"}) (on_board yes) (dnp no) (uuid {uid(key)})',
-        prop("Reference", ref, ra, ref.startswith("#")), prop("Value", value, va, hide_value),
-        prop("Footprint", fp, (0, 0), True), prop("Datasheet", "~", (0, 0), True),
-        prop("Note", note, (0, 0), True) if note else "",
-        "\n".join(f'(pin "{n}" (uuid {uid(key + "/" + n)}))' for n in where),
-        f'(instances (project "{NAME}" (path "/{ROOT}" (reference "{ref}") (unit {unit})))))']))
-
-def wire(*pts):
-    for a, b in zip(pts, pts[1:]):
-        if a != b:
-            assert a[0] == b[0] or a[1] == b[1], (a, b)
-            wires.append((a, b))
-
-def pin(ref, n):
-    return placed[ref][str(n)][:2]
-
-def tag(net, x, y, side):
-    """A net name: everything with the same name is joined. side: which way the flag points."""
-    ang = {"r": 0, "u": 90, "l": 180, "d": 270}[side]
-    just = "left" if ang in (0, 90) else "right"
-    items.append(f'(global_label "{net}" (shape passive) (at {x * G:.2f} {y * G:.2f} {ang}) (fields_autoplaced) '
-                 f'(effects (font (size 1.27 1.27)) (justify {just})) (uuid {uid(f"tag{net}{x}{y}")}))')
-    pins_at.append((x, y))
-
-def power(kind, x, y, rot=0):
-    counters["pwr"] = counters.get("pwr", 0) + 1
-    down = kind == "GND"
-    place("power", kind, f"#PWR{counters['pwr']:03d}", kind, x, y, rot, val_at=(0, 1.6 if down else -1.6), ref_at=(0, 0), hide_value=bool(rot))
-
-def to(ref, n, net, length=2):
-    """A short wire from a pin to a net name (or a power symbol)."""
-    x, y, dx, dy = placed[ref][str(n)]
-    e = (round(x + dx * length, 3), round(y + dy * length, 3))
-    wire((x, y), e)
-    if net == "GND":
-        power("GND", *e)
-    else:
-        tag(net, *e, {(1, 0): "r", (-1, 0): "l", (0, -1): "u", (0, 1): "d"}[(dx, dy)])
-
-def unused(ref, *nums):
-    for n in nums:
-        x, y = pin(ref, n)
-        items.append(f'(no_connect (at {x * G:.2f} {y * G:.2f}) (uuid {uid(f"nc{ref}{n}")}))')
-
-def text(s, x, y, size=1.5, bold=False):
-    s = s.replace("\n", "\\n")
-    items.append(f'(text "{s}" (at {x * G:.2f} {y * G:.2f} 0) (effects (font (size {size} {size}){" bold" if bold else ""}) '
-                 f'(justify left bottom)) (uuid {uid("text" + s[:40] + str(x) + str(y))}))')
-
-def frame(title, x0, y0, x1, y1):
-    items.append(f'(rectangle (start {x0 * G:.2f} {y0 * G:.2f}) (end {x1 * G:.2f} {y1 * G:.2f}) '
-                 f'(stroke (width 0.2) (type dash) (color 120 120 120 1)) (fill (type none)) (uuid {uid("frame" + title)}))')
-    text(title, x0 + 1, y0 + 2, 2.2, True)
-
-R_FP, C_FP = "Resistor_SMD:R_0805_2012Metric", "Capacitor_SMD:C_0805_2012Metric"
-C12 = "Capacitor_SMD:C_1206_3216Metric"
-CE = "Capacitor_SMD:CP_Elec_6.3x7.7"
-def R(ref, v, x, y, rot=0, fp=R_FP, **k): place("Device", "R", ref, v, x, y, rot, fp=fp, **k)
-def C(ref, v, x, y, rot=0, fp=C_FP, **k): place("Device", "C", ref, v, x, y, rot, fp=fp, **k)
-def CP(ref, v, x, y, rot=0, fp=CE, **k): place("Device", "C_Polarized", ref, v, x, y, rot, fp=fp, **k)
+})
 
 # ------------------------------------------------------------------ 1. guitar in
 frame("1. GUITAR IN", 5, 5, 63, 32)
@@ -265,7 +105,7 @@ place("Pedal", "SEED3", "U2", "Daisy Seed 3", 90, 51, ref_at=(0, -12.6), val_at=
 SEED_NETS = {1: "SW_NEXT", 2: "SSD_SDI", 3: "TOUCH_RESET", 4: "TOUCH_INT", 5: "SCREEN_ON", 6: "LT_RESET", 7: "SSD_CS", 8: "LT_CS",
              9: "LT_SCLK", 10: "LT_MISO", 11: "LT_MOSI", 12: "TOUCH_SCL", 13: "TOUCH_SDA", 14: "SSD_RESET", 15: "BACKLIGHT",
              16: "GUITAR_TO_SEED", 18: "SEED_TO_AMP",
-             22: "SW5", 23: "SW4", 24: "SW3", 25: "SW2", 26: "SW1", 27: "SSD_SCLK", 28: "FOOT_PEDAL", 29: "POWER_OK", 30: "SW_BACK",
+             22: "SW5", 23: "SW4", 24: "SW3", 25: "SW2", 26: "SW1", 27: "SSD_SCLK", 28: "FOOT_PEDAL", 29: "BATTERY", 30: "SW_BACK",
              31: "LED5", 32: "LED4", 33: "LED3", 34: "LED2", 35: "LED1", 38: "3V3", 39: "SEED_5V"}
 for n, net in SEED_NETS.items():
     to("U2", n, net, 1)
@@ -276,10 +116,11 @@ unused("U2", 17, 19, 21, 36, 37)
 
 # ------------------------------------------------------------------ 6. 5 V
 frame("6. 5 V IN, AND THE SCREEN'S POWER SWITCH", 118, 5, 160.4, 32)
-place("Connector_Generic", "Conn_01x04", "J4", "5V IN  JST B4B-XH-A", 122, 13, 180, ref_at=(0, -3.2), val_at=(2, -4.4),
-      fp="Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical", note="GND, 5V, 5V, GND: the same either way round")
-wire(pin("J4", 4), (125, 11)); wire(pin("J4", 1), (125, 14), (125, 15.5)); power("GND", 125, 15.5); power("GND", 125, 11, 90)
-wire(pin("J4", 3), (127, 12), (127, 13)); wire(pin("J4", 2), (144.5, 13))
+place("Connector_Generic", "Conn_01x05", "J4", "FROM POWER BOARD  JST B5B-XH-A", 122, 13, 180, ref_at=(0, -3.2), val_at=(3, -4.4),
+      fp="Connector_JST:JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical", note="GND, 5V, battery level, 5V, GND: the same either way round")
+wire(pin("J4", 5), (125, 11)); power("GND", 125, 11, 90); wire(pin("J4", 1), (124, 17)); power("GND", 124, 17)
+wire(pin("J4", 4), (127, 12), (127, 14), pin("J4", 2)); wire((127, 13), (144.5, 13))
+wire(pin("J4", 3), (125.5, 13), (125.5, 18)); tag("BATT_LEVEL", 125.5, 18, "d")
 place("Device", "D_TVS", "D3", "SMAJ5.0A", 130, 16.5, 90, fp="Diode_SMD:D_SMA", ref_at=(-1.2, -1), val_at=(-2.8, 1))
 wire((130, 13), pin("D3", 2)); power("GND", *pin("D3", 1))
 CP("C10", "220uF 16V", 135, 16.5, fp="Capacitor_SMD:CP_Elec_8x10"); wire((135, 13), pin("C10", 1)); power("GND", *pin("C10", 2))
@@ -344,7 +185,7 @@ for i in range(5):
     wire(pin(f"R{36 + i}", 2), pin(f"J{13 + i}", 1)); wire(pin(f"J{13 + i}", 2), (x + 11, y + 2)); power("GND", x + 11, y + 2)
 
 # ------------------------------------------------------------------ 10. test points
-frame("10. TEST POINTS, AND 'IS THE CHARGER IN?'", 84, 88, 116, 109)
+frame("10. TEST POINTS, AND THE BATTERY LEVEL", 84, 88, 116, 109)
 for i, net in enumerate(("5V", "SEED_5V", "5V_SCREEN", "3V3", "GND")):
     x = 88 + 5.5 * i
     place("Connector", "TestPoint", f"TP{i + 1}", net, x, 94, ref_at=(0, -2.6), val_at=(0, -1.6), hide_value=True,
@@ -353,51 +194,11 @@ for i, net in enumerate(("5V", "SEED_5V", "5V_SCREEN", "3V3", "GND")):
         power("GND", x, 94)
     else:
         tag(net, x, 94, "d")
-tag("5V", 88, 102, "l"); R("R41", "100k", 92, 102, 90); wire((88, 102), pin("R41", 1))
-wire(pin("R41", 2), (106, 102)); tag("POWER_OK", 106, 102, "r")
-R("R42", "100k", 97, 105); wire((97, 102), pin("R42", 1)); power("GND", *pin("R42", 2))
+tag("BATT_LEVEL", 92, 102, "l"); R("R41", "1k", 97, 102, 90); wire((92, 102), pin("R41", 1))
+wire(pin("R41", 2), (106, 102)); tag("BATTERY", 106, 102, "r")
 C("C23", "100nF", 102, 105); wire((102, 102), pin("C23", 1)); power("GND", *pin("C23", 2))
 for i, (net, x) in enumerate((("5V", 6), ("GND", 14), ("SEED_5V", 22))):  # tells KiCad's checker where power comes from
     place("power", "PWR_FLAG", f"#FLG{i + 1}", "PWR_FLAG", x, 106.5, val_at=(0, -1.8), ref_at=(0, 0), in_bom=False)
     power("GND", x, 106.5) if net == "GND" else tag(net, x, 106.5, "d")
 
-# ------------------------------------------------------------------ write it out
-def junctions():
-    """Dots where three or more ends meet, or an end lands part-way along a wire."""
-    ends = {}
-    for a, b in wires:
-        for p in (a, b):
-            ends[p] = ends.get(p, 0) + 1
-    for p in pins_at:
-        ends[p] = ends.get(p, 0) + 1
-    dots = []
-    for p, n in ends.items():
-        through = any(p not in (a, b) and min(a[0], b[0]) <= p[0] <= max(a[0], b[0]) and min(a[1], b[1]) <= p[1] <= max(a[1], b[1])
-                      for a, b in wires)
-        if n >= 3 or (through and n >= 1):
-            dots.append(p)
-    return dots
-
-def main():
-    s = ["(kicad_sch (version 20230121) (generator eeschema)", f"(uuid {ROOT})", '(paper "A3")',
-         '(title_block (title "Multi Borker 5000: main board") (date "2026-12-23") (rev "0.1 draft")',
-         '(company "LodgeDigital/DaisyPedalBoard") (comment 1 "Names in flags: everything with the same name is joined."))',
-         "(lib_symbols", *symbols.values(), ")", *items]
-    # KiCad only joins wires at their ends, so cut each one wherever a dot sits on it
-    dots, cut = junctions(), []
-    for a, b in wires:
-        on = [p for p in dots if min(a[0], b[0]) <= p[0] <= max(a[0], b[0]) and min(a[1], b[1]) <= p[1] <= max(a[1], b[1])]
-        stops = sorted({a, b, *on})
-        cut += zip(stops, stops[1:])
-    for i, (a, b) in enumerate(cut):
-        s.append(f"(wire (pts (xy {a[0] * G:.2f} {a[1] * G:.2f}) (xy {b[0] * G:.2f} {b[1] * G:.2f})) "
-                 f"(stroke (width 0) (type default)) (uuid {uid(f'wire{i}')}))")
-    for p in dots:
-        s.append(f"(junction (at {p[0] * G:.2f} {p[1] * G:.2f}) (diameter 0) (color 0 0 0 0) (uuid {uid(f'dot{p}')}))")
-    s.append('(sheet_instances (path "/" (page "1"))))')
-    open(f"{HERE}/{NAME}.kicad_sch", "w").write("\n".join(x for x in s if x) + "\n")
-    lib = '(kicad_symbol_lib (version 20220914) (generator build_schematic)\n' + "\n".join(CUSTOM.values()).replace('"Pedal:', '"') + "\n)\n"
-    open(f"{HERE}/Pedal.kicad_sym", "w").write(lib)
-    open(f"{HERE}/sym-lib-table", "w").write('(sym_lib_table\n  (version 7)\n  (lib (name "Pedal")(type "KiCad")(uri "${KIPRJMOD}/Pedal.kicad_sym")(options "")(descr ""))\n)\n')
-
-main()
+finish(HERE, "Multi Borker 5000: main board")
