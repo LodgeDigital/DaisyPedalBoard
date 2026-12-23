@@ -11,8 +11,8 @@ five 5 mm LEDs. Based on bkshepherd and GuitarML DaisySeedProjects code. Hobby p
 ## Decisions
 
 - Whole pedal runs on **5 V (USB-C)**, not 9 V.
-- Five slots. Footswitch N toggles whichever effect sits in position N. The board starts with the Startup preset (step 14 below).
-- Default lineup (`LINEUP=0`, what Startup is first made from): Compressor, Overdrive, Metal, Delay, Reverb (Anthony, 2026-12-23). `LINEUP=1`: Overdrive, Boost, Chorus, Delay, Reverb.
+- Five slots. Footswitch N toggles whichever effect sits in position N. The board starts with the preset called STANDARD (v0.14 below; the code calls it the Startup preset).
+- Default lineup (`LINEUP=0`, what STANDARD is first made from): Compressor, Overdrive, Metal, Delay, Reverb (Anthony, 2026-12-23). `LINEUP=1`: Overdrive, Boost, Chorus, Delay, Reverb.
   Boost goes after overdrive.
 - Plain 5 mm LEDs for V1 (red, yellow, white, blue, green for positions 1 to 5). Addressable LEDs may come later.
 - Controls on the real pedal: the **touchscreen is the primary way to set up a preset** (lay out the up to five pedals in order, drag to
@@ -342,10 +342,18 @@ Plan for the PCB:
 - Firmware: until the load switch exists, wait (or retry) a few hundred ms before initialising the screen, since both power up together.
 - Still to do: measure the real current of the Seed and of the screen at full and dimmed backlight.
 
+**Two boards (Anthony, 2026-12-23).** Jacks and power socket sit on the boards, at the back wall. A main board (jacks, Seed, input buffer) and a small
+power board at the other end, to keep a later battery charger's switching noise away from the guitar input. The power board starts as USB only;
+a battery version (ready-made protected pack, not loose cells) can replace it without changing the main board or the case. The Seed sits in
+sockets, with test points, so that 5 V at pin 39 is measured before it goes in. Switches and LEDs are wired by Anthony. Layout: Hardware/Enclosure/README.md.
+
 Flashing with the PCB power scheme:
 - Flashing and the serial monitor only work through the **Seed's own USB-C socket** (the chip's USB FS pins, which are not on the header).
   So the planned **panel extension from the Seed's USB stays**, but as a data/flashing port, not the pedal's power input.
 - Case therefore has two USB-C sockets: **POWER** (to the PCB, charger only) and **FLASH/DATA** (extension to the Seed).
+  Anthony (2026-12-23): both on the back. FLASH is the round panel cable with a **screw cap**, left on except for firmware updates, so a charger
+  isn't plugged in there by mistake. POWER is an ordinary USB-C panel socket. **To do in the CAD:** the rear wall still has the old DC socket cut-out
+  (x = 300, 9.4 x 11.8); it becomes the POWER opening once the socket is chosen. The FLASH hole (x = 250, 15 mm) stays.
 - Plugging the laptop into FLASH while POWER is in is fine: the Seed's USB input is reverse protected alongside VIN. Expect the laptop ground-loop
   whine while it is connected; unplug it to play.
 - Flashing with only the laptop connected also works (the Seed runs from laptop USB), but the screen stays dark, since it is fed from POWER.
@@ -454,6 +462,8 @@ Each .bin contains the ones before it. Flash in this order: pedalboard_tuner_v1,
    before the sound starts, with its own knobs and on/off states. The first tap after switching on, if it is the left switch, goes to the
    preset used last before the power went off (`last_preset`, flash 0x7B1000: a 4-byte entry per change, erased every 1024). Startup itself
    doesn't count as last used, and knob changes that weren't saved are not remembered. A setlist that was running isn't resumed.
+15. **v0.15** (not built as a .bin yet): the preset at switch-on is called STANDARD, as STARTUP looked like a command (Anthony, 2026-12-23).
+   One saved by v0.14 is renamed at the first start, keeping its pedals and settings.
 
 ### Firmware versions
 

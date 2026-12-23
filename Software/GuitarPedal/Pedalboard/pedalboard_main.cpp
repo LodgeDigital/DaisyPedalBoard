@@ -309,7 +309,7 @@ int main(void) {
         }
     }
 
-    // The board starts with the Startup preset. At the very first start there is none yet: then it is made from
+    // The board starts with the Startup preset (called STANDARD on the screen). At the very first start there is none yet: then it is made from
     // the lineup above, with everything switched off, so that powering up gives a clean sound.
     preset_store::Init(&hardware.seed.qspi);
     last_preset::Init(&hardware.seed.qspi);
@@ -812,7 +812,7 @@ int main(void) {
                                 } else {
                                     snprintf(name, sizeof(name), "PRESET %d", preset_store::Count() + 1);
                                 }
-                                // Called STARTUP: it goes over the one there is.
+                                // Called STANDARD: it goes over the one there is.
                                 const int startup = preset_store::IsStartupName(name) ? preset_store::Startup() : -1;
                                 const int saved = startup < 0 ? preset_store::Add(board, name) : (preset_store::Replace(startup, board) ? startup : -1);
                                 if (saved >= 0) {
@@ -821,7 +821,7 @@ int main(void) {
                                 }
                                 view.ClosePresets(board);
                             } else {
-                                // An empty name keeps the one it had, and there is only one STARTUP.
+                                // An empty name keeps the one it had, and there is only one STANDARD.
                                 if (typed[0] != 0 && !preset_store::IsStartupName(typed) && preset_store::Rename(naming, typed) && naming == currentPreset) {
                                     view.SetPresetName(currentPreset, typed);
                                 }

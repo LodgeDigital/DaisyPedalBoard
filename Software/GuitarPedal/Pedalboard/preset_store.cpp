@@ -36,7 +36,18 @@ void Capture(const SlotBoard &board, const char *name) {
 
 } // namespace
 
-void Init(daisy::QSPIHandle *flash) { s_list.Init(flash); }
+void Init(daisy::QSPIHandle *flash) {
+    s_list.Init(flash);
+    if (Startup() >= 0) {
+        return;
+    }
+    for (int i = 0; i < Count(); i++) {
+        if (strcmp(Get(i)->name, "STARTUP") == 0) { // what v0.14 called it
+            Rename(i, kStartupName);
+            return;
+        }
+    }
+}
 
 int Count() { return s_list.Count(); }
 const Preset *Get(int index) { return s_list.Get(index); }

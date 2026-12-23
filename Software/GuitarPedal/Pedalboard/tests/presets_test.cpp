@@ -369,6 +369,19 @@ static void TestStartup(SlotBoard &board) {
     CHECK(preset_store::Delete(0) && preset_store::Startup() == 0, "and when they go");
     preset_store::Add(board, "SONG");
 
+    const int id = preset_store::IdOf(0);
+    preset_store::Rename(0, "STARTUP"); // as v0.14 left it
+    const preset_store::Preset old = *preset_store::Get(0);
+    preset_store::Init(&chip);
+    CHECK(preset_store::Startup() == 0 && preset_store::Count() == 2 && preset_store::IdOf(0) == id, "v0.14's is renamed");
+    CHECK(strcmp(preset_store::Get(0)->name, "STANDARD") == 0 && preset_store::Get(0)->enabledMask == old.enabledMask &&
+              memcmp(preset_store::Get(0)->raw, old.raw, sizeof(old.raw)) == 0,
+          "and keeps its settings");
+    preset_store::Rename(1, "STARTUP");
+    preset_store::Init(&chip);
+    CHECK(strcmp(preset_store::Get(1)->name, "STARTUP") == 0, "a later preset may be called STARTUP");
+    preset_store::Rename(1, "SONG");
+
     PedalView view;
     view.OpenPresets(board, 0);
     view.EditPreset(0);

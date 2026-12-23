@@ -68,7 +68,7 @@ It builds cleanly with the xPack arm-none-eabi-gcc 10.3.1 toolchain: about 188 K
 
 - Footswitch N toggles the effect in position N.
 - The two preset switches go back and forward one preset (or one song, with a setlist running). Holding either for 3 seconds opens the tuner.
-- It starts with the preset called STARTUP: Compressor, Overdrive, Metal, Delay, Reverb, until another board is saved over it.
+- It starts with the preset called STANDARD: Compressor, Overdrive, Metal, Delay, Reverb, until another board is saved over it.
 - Straight after switching on, a tap of the left preset switch brings back the preset that was used last.
 
 ## Not done yet

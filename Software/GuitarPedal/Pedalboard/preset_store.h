@@ -55,7 +55,7 @@ bool Delete(int index);
 
 /** The preset that is on the board when the pedal is switched on. It is always there: made at the first start, and it
     can be replaced but not renamed or deleted. Known by its name. */
-constexpr const char *kStartupName = "STARTUP";
+constexpr const char *kStartupName = "STANDARD";
 bool IsStartupName(const char *name);
 /** Its index, or -1 if it isn't there yet. */
 int Startup();
