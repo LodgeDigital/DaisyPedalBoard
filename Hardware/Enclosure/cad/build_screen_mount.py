@@ -34,11 +34,30 @@ hook = cq.Workplane("XY").box(10.0, LEN, 3.0, centered=False).translate((115.4, 
 ret = bar.union(arm).union(hook)
 ret = ret.cut(cq.Workplane("XY").workplane(offset=-14).pushPoints([(107.9, 32.9), (107.9, -32.9)]).circle(1.4).extrude(5))   # 2.8 mm clearance for M2.5
 
+# The +X end (right-hand end in the case) has the screen's 2 x 20 pin header under the bar: rows at X 106.4 and 108.9, Y -25.4..25.4.
+# This one has a window that a 40-way ribbon socket (IDC, 2.54 mm) passes through. The socket has a key bump on one long side, and only
+# the outer side of the window has room for it, so the plug can't go in the wrong way round. Socket sizes are ESTIMATES: measure one first.
+SOCK_L, SOCK_W, KEY_L, KEY_D, GAP = 55.8, 6.1, 4.5, 1.2, 0.5
+XC = 107.6
+# Measured from Anthony's photos of the back of the board (2026-12-23), so within about 0.5 mm:
+#  - header end: resistors R1 and R2 sit under a corner of the bar (X up to 103.9, Y 30.5 to 33.8), so it is hollowed there, at both
+#    corners as they look the same; the white connector CON1 ends at X 101.3, so the bar starts at 102.3 instead of 101.9;
+#  - the other end: the display's folded flex comes through the board up to X 103.3, Y -20 to 21, so that retainer's bar is cut back.
+ret_h = (ret.union(cq.Workplane("XY").box(1.8, SOCK_L + 5, 5.0, centered=False).translate((102.3, -(SOCK_L + 5) / 2, -15.5)))   # a deeper inner rail
+         .cut(cq.Workplane("XY").box(SOCK_W + 2*GAP, SOCK_L + 2*GAP, 20, centered=(True, True, False)).translate((XC, 0, -20)))
+         .cut(cq.Workplane("XY").box(SOCK_W/2 + GAP + KEY_D, KEY_L + 2*GAP, 9.4, centered=(False, True, False)).translate((XC, 0, -20)))
+         .cut(cq.Workplane("XY").box(1.0, 200, 30, centered=(False, True, False)).translate((101.3, 0, -20))))
+for side in (-1, 1):
+    ret_h = ret_h.cut(cq.Workplane("XY").box(3.0, 8.0, 1.2, centered=(False, True, False)).translate((101.6, side * 33.6, -11.7)))
+ret = ret.cut(cq.Workplane("XY").box(4.0, 48, 10, centered=(False, True, False)).translate((101.0, 0, -15)))
+assert SOCK_L / 2 + GAP + 1.5 <= 32.9 - 1.4            # wall left beside the screw holes
+
 def export(shape, name):
     cq.exporters.export(shape, f"{out}/{name}.step")
 
 bez_step = bez
 ret_step = ret
+cq.exporters.export(ret_h, f"{out}/Screen_retainer_right_as_fitted.step")
 cq.exporters.export(bez_step, f"{out}/Screen_bezel_as_fitted.step")
 cq.exporters.export(ret_step, f"{out}/Screen_retainer_as_fitted.step")
 # print orientations: bezel upside down (rim on the bed), retainer standing on its 74 mm end so every layer is the full Z profile
@@ -48,7 +67,9 @@ ret_print = ret.rotate((0, 0, 0), (1, 0, 0), 90)
 bb = ret_print.val().BoundingBox()
 ret_print = ret_print.translate((-bb.xmin, -bb.ymin, -bb.zmin))
 cq.exporters.export(ret_print, f"{out}/Screen_retainer_print.stl")
-for n, s in (("bezel", bez), ("retainer", ret)):
+rh = ret_h.rotate((0, 0, 0), (1, 0, 0), 90); bb = rh.val().BoundingBox()
+cq.exporters.export(rh.translate((-bb.xmin, -bb.ymin, -bb.zmin)), f"{out}/Screen_retainer_right_print.stl")
+for n, s in (("bezel", bez), ("retainer", ret), ("right retainer", ret_h)):
     v = s.val(); b = v.BoundingBox()
     print(n, "valid", v.isValid(), "solids", len(s.solids().vals()), "vol cm3 %.1f" % (v.Volume()/1000),
           "bbox %.1f x %.1f x %.1f" % (b.xlen, b.ylen, b.zlen))

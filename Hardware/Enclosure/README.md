@@ -49,7 +49,7 @@ Parts in `printed/`, built by `cad/build_screen_mount.py`. See `pages/ScreenMoun
 - **Bezel** (1 off, about 246 x 86 mm, so it needs a 256 mm bed): flat 2.5 mm flange on the steel (8 mm lip at the ends, 4 mm on the long sides),
   body through the 230 x 78 cut-out, 193 x 62 window chamfered to 200 x 69. Pockets: touch glass 2.5 mm below the steel, board behind it.
   Four 2.1 mm pilot holes in the end-wall ledges take the M2.5 corner screws. Print rim down; no supports apart from the window chamfer.
-- **Retainer** (2 off, identical; the second end is the same part turned 180 degrees about the vertical): a Z shape. A 16.5 x 74 bar
+- **Retainer** (left end; the right end has its own version with a window for the cable, see below): a Z shape. A 16.5 x 74 bar
   behind the board, an arm up beside the bezel wall and a 10 mm hook under the steel. Print standing on the 74 mm end so every layer is the full Z.
 - **Fixings**: four M2.5 self-tapping screws, about 12 mm, up through the retainer bar's Ø2.8 holes and the board's Ø3.0 holes into the bezel ledges.
   The 2.1 mm pilot is a first guess: if the screws bite too loosely or the PETG splits, change it by 0.1 mm. Don't over-tighten; heat-set inserts are the fallback.
@@ -80,15 +80,28 @@ Supports are needed under the flanges and under the tab overhangs. Largest piece
 Anthony wants the back jacks and the power socket on the circuit boards instead of on wires. `cad/build_back_panel.py` holds the layout, checks
 the clearances and makes two flat strips to print (`printed/back_panel_test/`). Every size there marked ESTIMATE is still to be measured.
 
-- Two boards. **Main** (100 x 100 mm): guitar in x = 40, foot pedal x = 80, amp out x = 120, the Seed and the input buffer. **Power** (44 x 37 mm): USB-C
-  at x = 300, with a battery version possible later in the same outline. One 5 V cable joins them.
-- Screw-cap USB (firmware updates) x = 200, on a lead to the Seed's own USB socket. On/off toggle x = 262, wired to the power board.
-- All openings centred 22 mm up (was 31), so that the main board clears the screen.
+- Two boards. **Main** (94 x 100 mm): on the right (Anthony's idea: the screen's cable comes out there), guitar in x = 238, foot pedal x = 268, amp out x = 304 (12 mm holes), the Seed and the input buffer. **Power** (44 x 37 mm): on the left, USB-C
+  at x = 50, with a battery version possible later in the same outline. One 5 V cable joins them.
+- Screw-cap USB (firmware updates) x = 150, on a lead to the Seed's own USB socket. On/off toggle x = 88, wired to the power board.
+- All openings centred 21 mm up (was 31), so that the main board clears the screen.
+- Screen cable (proposed): 40-way ribbon with 2.54 mm IDC sockets at both ends, into a keyed right-angle 2 x 20 box header on the main board.
+  The screen's JP1 is a plain, unkeyed 2 x 20 header on one short edge: rows 2.0 and 4.54 mm from the edge, pins 8.5 mm tall (datasheet p. 9).
+  The old retainer's bar covered exactly that strip, so the right-hand end now has its own retainer, `printed/Screen_retainer_right_print.stl`,
+  with a window for the plug. A recess on its outer side takes the plug's key bump, so that it only goes in one way round. The plug's sizes in it
+  are ESTIMATES: measure a real one before printing. The header is so close to the board's edge that the plug's key bump hangs about 1 mm over it;
+  that leaves about 3 mm to the retainer's upright. Both retainers were also cut back where Anthony's photos show parts under the bar: resistors R1 and R2
+  at the header end, the display's folded flex at the other. Neither had been allowed for before.
+- Guitar in is the jack furthest from the ribbon. Main board's box header lies on its side at the right-hand edge (y 33 to 91) and opens
+  to the right: the side walls come off with the base, so the plug can be reached by hand. Ribbon 10 to 15 cm (Anthony needs room to plug and unplug it);
+  its slack bulges to the right, under the preset switch, whose tags need heat-shrink. Fitting order: plug into the screen, put the board in and do up the
+  jack nuts, then plug into the board.
+- Main board support: a printed seat on the base with a soft pad, not screwed to the board, as the base comes off separately from the back wall.
 - Foot pedal between the two audio jacks, to keep input and output apart. Case earthed at one point, next to the guitar jack.
-- Jacks: Neutrik NMJ4HCD2 (in, out) and NMJ6HCD2 (foot pedal, stereo).
-- Tight spots: the main board's front edge under the screen (15 mm), its left edge under the left preset switch (about 6 mm), and what sticks
-  out behind the screen at its wiring end, which hasn't been measured.
-- Once the strips fit the real parts, move the holes in `build_case.py` and rebuild the steel files, drawing and test case.
+- Jacks: Neutrik NMJ4HCD2 (in, out) and NMJ6HCD2 (foot pedal, stereo). Centre 8.14 mm above the board, body 18.2 wide, 23.5 deep, 15.7 high (Neutrik drawing ST-NMJ6HCD2).
+- Tight spots: the main board's front edge under the screen (about 15 mm), and the
+  ribbon plug behind the screen, taken as 15 mm (ESTIMATE): about 7 mm is left above the main board at y = 75, so only low parts there.
+- No 3D printer for now (Anthony, 2026-12-23), so the layout goes on from measurements. The strips are for when the printer is back, before any steel is cut.
+- Once the sizes are measured, move the holes in `build_case.py` and rebuild the steel files, drawing and test case.
 
 ## Rebuilding
 
