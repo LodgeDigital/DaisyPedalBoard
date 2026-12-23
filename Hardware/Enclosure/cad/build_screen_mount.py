@@ -15,7 +15,9 @@ body = (cq.Workplane("XY").workplane(offset=-10.5).rect(229.6, 77.6).extrude(10.
         .edges("|Z").fillet(2.0))
 bez = flange.union(body)
 # pockets (glass pocket, then the wider board pocket behind it)
-bez = bez.cut(cq.Workplane("XY").workplane(offset=-8.9).rect(210.6, 70.6).extrude(6.9))      # Z -8.9..-2
+# The foam on the glass is 0.8 mm closed-cell PE (Anthony, 2026-12-23), squeezed into a 0.7 mm gap: glass top at Z -2.5, foam seat at -1.8 (was -2.0)
+FOAM_SEAT = -1.8
+bez = bez.cut(cq.Workplane("XY").workplane(offset=-8.9).rect(210.6, 70.6).extrude(FOAM_SEAT + 8.9))      # Z -8.9..-1.8
 bez = bez.cut(cq.Workplane("XY").workplane(offset=-10.5).rect(222.4, 72.4).extrude(1.6))     # Z -10.5..-8.9
 # window: 193 x 62 at Z 0 widening to 200 x 69 at the rim (Z 2.5), straight through the roof
 win = (cq.Workplane("XY").workplane(offset=0).rect(193, 62)

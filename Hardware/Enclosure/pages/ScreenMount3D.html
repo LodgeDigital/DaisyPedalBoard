@@ -47,7 +47,7 @@ button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
 <div class="notes"><b>Stack, measured down from the top of the steel (mm):</b>
 <ul>
 <li>Bezel rim stands 2.5 above the steel, flat 2.5 mm flange lies on it (8 mm lip at the ends, 4 mm on the long sides), body passes through the 230 x 78 cut-out.</li>
-<li>Foam gasket 0.5 (2.0 to 2.5), touch glass 2.5 to 4.05, LCD to 8.9, board 8.9 to 10.5.</li>
+<li>Foam gasket: 0.8 mm closed-cell PE in a 0.7 gap (1.8 to 2.5), touch glass 2.5 to 4.05, LCD to 8.9, board 8.9 to 10.5.</li>
 <li>Two L-shaped printed retainers, one per end: a bar behind the board, an arm up beside the bezel wall, and a 10 mm hook under the steel. The bezel flange is on top of the steel and the hook underneath, so the steel is sandwiched and nothing can lift out. Print each standing up so every layer is the full L profile.</li>
 <li>Four M3 self-tappers go up from behind through the bars and the board's Ø3.2 holes into the bezel's end walls (about 6 mm of plastic to bite into).</li>
 <li>Estimated, not yet measured on the real screen: glass-to-board thickness, the flex tail route (needs a slot in one end wall), and what sits behind the board at the header end.</li>
@@ -115,9 +115,9 @@ var bezelPairs=[
  [loop(123,43,1.7),loop(122.2,42.2,2.5)],
  [loop(122.2,42.2,2.5),loop(100,34.5,2.5)],
  [loop(100,34.5,2.5),loop(96.5,31,0)],
- [loop(96.5,31,0),loop(96.5,31,-2)],
- [loop(96.5,31,-2),loop(105.3,35.3,-2)],
- [loop(105.3,35.3,-2),loop(105.3,35.3,-8.9)],
+ [loop(96.5,31,0),loop(96.5,31,-1.8)],
+ [loop(96.5,31,-1.8),loop(105.3,35.3,-1.8)],
+ [loop(105.3,35.3,-1.8),loop(105.3,35.3,-8.9)],
  [loop(105.3,35.3,-8.9),loop(111.2,36.2,-8.9)],
  [loop(111.2,36.2,-8.9),loop(111.2,36.2,-10.5)],
  [loop(111.2,36.2,-10.5),loop(114.8,38.8,-10.5)],
@@ -130,10 +130,10 @@ var bezMesh=new THREE.Mesh(strips(bezelPairs),bezMat);bezG.add(bezMesh);
   var d=new THREE.Mesh(new THREE.CylinderGeometry(1.25,1.25,6,16),mat(0x3a1a02));d.position.set(c[0]*107.9,-8.9+3,c[1]*32.9);d.userData.pilot=1;bezG.add(d);});
 
 /* ---- foam gasket ---- */
-var foamG=addPart('foam','Foam gasket 0.5 mm',0x2a2a2a,1);
+var foamG=addPart('foam','Foam gasket 0.8 mm',0x2a2a2a,1);
 (function(){var s=new THREE.Shape();s.moveTo(-104.5,-34.8);s.lineTo(104.5,-34.8);s.lineTo(104.5,34.8);s.lineTo(-104.5,34.8);s.closePath();
  var h=new THREE.Path();h.moveTo(-98,-32);h.lineTo(-98,32);h.lineTo(98,32);h.lineTo(98,-32);h.closePath();s.holes.push(h);
- var g=new THREE.ExtrudeGeometry(s,{depth:.5,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,-2.5,0);
+ var g=new THREE.ExtrudeGeometry(s,{depth:.7,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,-2.5,0);
  foamG.add(new THREE.Mesh(g,mat(0x2a2a2a,{r:1})));})();
 
 /* ---- module ---- */
