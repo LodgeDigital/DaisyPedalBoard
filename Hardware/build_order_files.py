@@ -2,16 +2,16 @@
 """Makes the files JLCPCB needs for both boards: python3 build_order_files.py OUTPUT_FOLDER (needs KiCad 7).
 
 For each board: <board>_gerbers.zip (the board itself), <board>_bom.csv (which parts) and <board>_positions.csv (where they go).
-JLCPCB counts some parts' turns from a different start than KiCad does. TURN corrects those, as read off JLCPCB's own preview of the power board
+JLCPCB counts some parts' turns from a different start than KiCad does. TURN corrects those, as read off JLCPCB's own previews of these boards
 (2026-12-23): the published lists were wrong for these exact parts. SHIFT moves the USB socket, whose middle JLCPCB puts nearer its mouth.
-SOIC and CP_Elec still come from https://github.com/matthewlai/JLCKicadTools. Look at every part in the preview before paying."""
+Look at every part in the preview before paying."""
 import csv, glob, os, re, shutil, subprocess, sys, tempfile, zipfile
 import pcbnew
 import build_parts_list                                            # writes parts_list.csv, and stops if a part has no number
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LAYERS = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.Mask,B.Mask,F.Paste,F.Silkscreen,B.Silkscreen,Edge.Cuts"
-TURN = [(r"^SOT-23", 180), (r"^SOIC-", 270), (r"^CP_Elec_", 180), (r"^JST_XH_", 180)]
+TURN = [(r"^SOT-23", 180), (r"^SOIC-", 270), (r"^JST_XH_", 180), (r"^IDC-Header_2x20_P2.54mm_Horizontal", 90)]
 SHIFT = {"USB_C_Receptacle_HRO_TYPE-C-31-M-12": (0, 1.41)}             # mm, for the socket at a turn of 180, mouth at the back edge
 
 out = os.path.abspath(sys.argv[1])
