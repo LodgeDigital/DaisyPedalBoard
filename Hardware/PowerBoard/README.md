@@ -1,8 +1,10 @@
-# Power board, rechargeable (draft 0.1, not built)
+# Power board, rechargeable (draft 0.2, not built)
 
-USB-C charging, a battery pack and a steady 5 V for the main board. **It is a drawing only: nothing here has been built or tested.**
+USB-C charging, a battery pack and a steady 5 V for the main board. **Drawn and laid out, but nothing here has been built or tested.**
 
 - `PowerBoard.kicad_sch`: the diagram (KiCad 7 or later). `build_schematic.py` draws it, `check_schematic.py` checks it.
+- `PowerBoard.kicad_pcb`: the board, 50 x 47 mm, four copper layers, all parts on top. `build_board.py` lays it out. KiCad's design checks
+  find only the USB socket's outline printed at the edge.
 
 ## How it works
 
@@ -29,9 +31,10 @@ At the estimated 0.8 A the pedal would play for roughly 6 hours on 7,800 mAh, an
 
 ## Before it is built
 
-- Lay out the board following the two chips' datasheets: the short, heavy tracks round L1 and L2 decide how quiet and cool it is.
-  It will be bigger than the 44 x 37 mm in the case drawing.
-- Confirm the BQ25606's pad size against TI's drawing (footprint RGE0024H assumed), and stock at JLCPCB.
+- The layout round L1 and L2 decides how quiet and cool the board is. It was compared with the example pictures in the two chips' datasheets
+  (2026-12-23), and the main parts sit in the same order. C11 stands right beside U2, with the coil's track under it.
+- Check stock again on the day of ordering. On 2026-12-23 JLCPCB's pages listed the USB socket, both chips and the coils (C165948, C374063,
+  C915088, C408355). Both chips' pads match TI's drawings (RGE0024H, RWU0007A). The other parts have not been looked up yet.
 - Measure the real current. First power-up on a bench supply with a current limit, before any battery is connected.
-- A hole in the back for the charge light.
+- Choose the charge light's holder: its hole (8 mm) and place in the back panel are estimates.
 - Try it with the power bank Eli will take to gigs. A bank seen as a plain USB computer port gives only 500 mA, too little for the pedal alone.

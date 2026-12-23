@@ -1,10 +1,13 @@
-# Main board (draft 0.1, not built)
+# Main board (draft 0.2, not built)
 
 The circuit for the board behind the right half of the case: the Seed, the three audio sockets, the screen's ribbon and the plugs
-for the switches and LEDs. **It is a drawing only: no board layout yet, and nothing here has been built.** The numbered
+for the switches and LEDs. **Drawn and laid out, but nothing here has been built or ordered.** The numbered
 blocks below match the diagram. The rechargeable power board is separate: ../PowerBoard.
 
 - `MainBoard.kicad_sch`: the diagram, for KiCad 7 or later. `Pedal.kicad_sym`: the Seed, screen and power switch symbols.
+- `MainBoard.kicad_pcb`: the board, 94 x 100 mm, four copper layers, all parts on top. `build_board.py` lays it out, with `../kicad_board.py`
+  (needs freerouting for the thin tracks). KiCad's design checks find only outlines printed past the edge, at the jacks. All plug and header
+  positions follow the case drawing and are ESTIMATES until real parts have been tried.
 - `build_schematic.py` draws it, with `../kicad_drawing.py`. `check_schematic.py` compares every connection with the pins in the firmware's source and with
   the bench wiring table in PROJECT_NOTES.md. Run it after every change.
 
@@ -35,7 +38,7 @@ screen, with the screen's signal wires held low until then. It does no harm on t
 D22 reads half the battery's voltage (about 1.5 to 2.1 V) for a battery symbol on the screen. It reads zero when the pedal's
 switch is off, for example when only the laptop is plugged in, so the firmware can then leave the screen alone.
 
-## To settle before the board is laid out
+## To settle before the board is ordered
 
 - The real current of the Seed and the screen (0.8 A in total is an estimate).
 - Check that one of the bought 2-pin plugs fits a genuine JST B2B-XH-A socket.

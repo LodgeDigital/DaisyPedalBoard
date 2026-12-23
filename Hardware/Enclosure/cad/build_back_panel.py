@@ -16,11 +16,12 @@ JACK_W, JACK_D, JACK_H = 18.2, 23.5, 15.7   # body, same drawing
 JACKS = [(238, "GUITAR IN"), (268, "FOOT PEDAL"), (304, "AMP OUT")]   # 30 and 36 apart, to clear the ribbon plug; Anthony has pedals with 21 to 22
 JACK_HOLE = 12.0              # Neutrik's drawing gives 11.4 mm; 0.6 mm more lets three jacks on one rigid board line up. The nut covers it
 DATA = (150, 15.0)            # the screw-cap USB panel cable
-SWITCH = (88, 6.5)            # miniature toggle with a 6 mm or 1/4 inch bush
-USB = (50, 13.2, 7.4)         # opening for the cable's plug body (12.35 x 6.5 at most in the USB-C standard)
+SWITCH = (99, 6.5)            # miniature toggle with a 6 mm or 1/4 inch bush
+USB = (60, 13.2, 7.4)         # opening for the cable's plug body (12.35 x 6.5 at most in the USB-C standard)
+LIGHT = (60, 33.0, 8.0)       # charge light above the USB socket: x, z, hole for a 5 mm LED in a holder. ESTIMATE until the holder is chosen
 BRACKET = 15.0                # M3 screws either side of the USB socket, for the brackets that hold the power board
 MAIN = (220, 314, 3.0, 103.0)  # x0, x1, y0, y1: 94 x 100. Stops clear of the right preset switch
-POWER = (28, 72, 3.0, 40.0)   # stops short of the preset switch above
+POWER = (37, 87, 2.0, 49.0)   # 50 x 47, from PowerBoard/build_board.py. Clear of the left preset switch (x 26) and the toggle
 BATTERY = (112, 198, 27, 88, 21)
 PCB = 1.6
 JP1_X = 175 + 107.6           # the screen's 2 x 20 header, midway between its rows (datasheet p. 9)
@@ -53,7 +54,10 @@ assert lid(89, STACK) - top > BOX_H and PLUG_X1 < 324 - 10
 bulge = lid(59, 1.5 + SWITCH_DEPTH) - 1.0
 print(f"for the ribbon's bulge between the preset switch and the base: {bulge:.1f} mm high, {349 - PLUG_X1} mm wide")
 assert bulge > 10
-assert MAIN[0] >= 210 + 8 and POWER[0] > 1            # support post at x 210, side wall
+assert MAIN[0] >= 210 + 8 # support post at x 210
+assert POWER[0] >= 26 + 10 and POWER[1] <= SWITCH[0] - 10 and POWER[1] < BATTERY[0]   # preset switch and toggle, taken as 20 mm across. ESTIMATE
+print(f"power board, front edge: {lid(POWER[3], STACK) - (Z - 1.6):.1f} mm above it under the screen, 12 needed for its plugs")
+assert lid(POWER[3], STACK) - (Z - 1.6) > 12
 for (a, _), (b, _) in zip(JACKS, JACKS[1:]): assert b - a >= 22     # room for fat plugs and fingers
 
 # ---------- the strips, lying on the bed with the outside face up; seen from behind, so x runs right to left ----------
@@ -71,6 +75,7 @@ def strip(x0, x1, z0=3.0, z1=52.0):
     hole(*DATA); label(DATA[0], "UPDATE")
     hole(*SWITCH); label(SWITCH[0], "POWER")
     for d in (-BRACKET, BRACKET): hole(USB[0] + d, 3.4)
+    hole(LIGHT[0], LIGHT[2], LIGHT[1])
     if x0 < USB[0] < x1:
         s = s.cut(cq.Workplane("XY", origin=(0, 0, -1)).center(*P(USB[0], Z)).slot2D(USB[1], USB[2]).extrude(T + 2))
         label(USB[0], "5V USB-C")
@@ -92,21 +97,22 @@ a.add_patch(Circle((R(DATA[0]), Z), 11, fc="#555", ec="#222")); a.text(R(DATA[0]
 a.add_patch(Circle((R(SWITCH[0]), Z), 5, fc="#bbb", ec="#333")); a.add_patch(Rectangle((R(SWITCH[0]) - 1.5, Z), 3, 11, fc="#eee", ec="#333")); a.text(R(SWITCH[0]), 40, "ON / OFF", ha="center", fontsize=11, weight="bold")
 a.add_patch(FancyBboxPatch((R(USB[0]) - 4, Z - 1), 8, 2, boxstyle="round,pad=2.7", fc="black"))
 for d in (-BRACKET, BRACKET): a.add_patch(Circle((R(USB[0]) + d, Z), 2.6, fc="#999", ec="#333"))
-a.text(R(USB[0]), 40, "5V USB-C", ha="center", fontsize=11, weight="bold")
+a.add_patch(Circle((R(LIGHT[0]), LIGHT[1]), 3.5, fc="#d22", ec="#333")); a.text(R(LIGHT[0]) + 8, LIGHT[1], "charge light", va="center", fontsize=9)
+a.text(R(USB[0]), 43, "5V USB-C", ha="center", fontsize=11, weight="bold")
 b.set_title("Inside, seen from above with the lid off (back of the pedal at the top)", loc="left", fontsize=15, weight="bold")
 b.add_patch(Rectangle((0, 0), 350, 160, fc="#f3f4f6", ec="#333", lw=1.5))
 b.add_patch(Rectangle((52, 11), 246, 78, fill=False, ec="#4477aa", ls="--", lw=1.5)); 
 b.text(55, 97, "dashed: the screen above", color="#4477aa", fontsize=11, ha="left")
 def board(r, c, t, ty):
     b.add_patch(Rectangle((r[0], r[2]), r[1] - r[0], r[3] - r[2], fc=c, ec="#222", alpha=.9)); b.text((r[0] + r[1]) / 2 - (12 if r is MAIN else 0), ty, t, ha="center", va="center", fontsize=12, weight="bold", color="white")
-board(MAIN, "#2e7d4f", "MAIN BOARD\n94 x 100 mm", 86); board(POWER, "#b3541e", "POWER\nBOARD\n44 x 37", 26)
+board(MAIN, "#2e7d4f", "MAIN BOARD\n94 x 100 mm", 86); board(POWER, "#b3541e", "POWER\nBOARD\n50 x 47 mm", 26)
 for x, t in JACKS: b.add_patch(Rectangle((x - JACK_W / 2, 1.5), JACK_W, JACK_D, fc="#222")); b.text(x, 12, t.replace(" ", "\n"), color="white", ha="center", va="center", fontsize=8.5)
 b.add_patch(Rectangle((220, 48), 51, 18, fc="#111")); b.text(245, 57, "Seed", color="white", ha="center", va="center", fontsize=11)
 b.plot([220, 206, 206, 150, 150], [57, 57, 21, 21, 8], color="#777", lw=5, solid_joinstyle="round", zorder=5); b.text(180, 17, "USB lead", fontsize=10, color="#555", ha="center")
-b.add_patch(Rectangle((142, 0), 16, 16, fc="#555", zorder=6)); b.add_patch(Rectangle((83, 0), 10, 16, fc="#888"))
-b.plot([83, 72], [14, 22], color="#a33", lw=2)
-b.plot([220, 98, 98, 72], [92, 92, 34, 34], color="#a33", lw=3, zorder=1); b.text(94, 62, "5 V cable", fontsize=10, color="#a33", ha="right")
-b.add_patch(Rectangle((BATTERY[0], BATTERY[2]), BATTERY[1] - BATTERY[0], BATTERY[3] - BATTERY[2], fill=False, ec="#a33", ls=":", lw=2)); b.text(155, 50, "space for a battery\npack later", ha="center", va="center", fontsize=11, color="#a33")
+b.add_patch(Rectangle((142, 0), 16, 16, fc="#555", zorder=6)); b.add_patch(Rectangle((SWITCH[0] - 5, 0), 10, 16, fc="#888"))
+b.plot([94, 87], [14, 40], color="#a33", lw=2)
+b.plot([224, 212, 212, 104, 104, 72], [86, 86, 93, 93, 45, 45], color="#a33", lw=3, zorder=1); b.text(101, 70, "5 V cable", fontsize=10, color="#a33", ha="right")
+b.add_patch(Rectangle((BATTERY[0], BATTERY[2]), BATTERY[1] - BATTERY[0], BATTERY[3] - BATTERY[2], fill=False, ec="#a33", ls=":", lw=2)); b.text(155, 50, "battery pack\n(space 86 x 61)", ha="center", va="center", fontsize=11, color="#a33")
 b.add_patch(FancyBboxPatch((JP1_X, 34), 340 - JP1_X, 46, boxstyle="round,pad=2", fc="#7a8aa0", ec="#456", alpha=.75, zorder=7))
 b.add_patch(Rectangle((JP1_X - 3, 21), 6, 58, fc="#223", zorder=8)); b.add_patch(Rectangle((BOX_X0, 33), PLUG_X1 - 4 - BOX_X0, 58, fc="#223", zorder=8))
 b.text(JP1_X, 50, "screen plug", color="white", rotation=90, ha="center", va="center", fontsize=8.5, zorder=9)

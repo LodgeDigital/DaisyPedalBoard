@@ -80,9 +80,9 @@ Supports are needed under the flanges and under the tab overhangs. Largest piece
 Anthony wants the back jacks and the power socket on the circuit boards instead of on wires. `cad/build_back_panel.py` holds the layout, checks
 the clearances and makes two flat strips to print (`printed/back_panel_test/`). Every size there marked ESTIMATE is still to be measured.
 
-- Two boards. **Main** (94 x 100 mm): on the right (Anthony's idea: the screen's cable comes out there), guitar in x = 238, foot pedal x = 268, amp out x = 304 (12 mm holes), the Seed and the input buffer. **Power** (44 x 37 mm): on the left, USB-C
-  at x = 50, with a battery version possible later in the same outline. One 5 V cable joins them.
-- Screw-cap USB (firmware updates) x = 150, on a lead to the Seed's own USB socket. On/off toggle x = 88, wired to the power board.
+- Two boards. **Main** (94 x 100 mm): on the right (Anthony's idea: the screen's cable comes out there), guitar in x = 238, foot pedal x = 268, amp out x = 304 (12 mm holes), the Seed and the input buffer. **Power** (50 x 47 mm, with the battery charger): on the left, USB-C
+  at x = 60 with the charge light above it (z = 33). One 5-wire cable joins them.
+- Screw-cap USB (firmware updates) x = 150, on a lead to the Seed's own USB socket. On/off toggle x = 99, wired to the power board.
 - All openings centred 21 mm up (was 31), so that the main board clears the screen.
 - Screen cable (proposed): 40-way ribbon with 2.54 mm IDC sockets at both ends, into a keyed right-angle 2 x 20 box header on the main board.
   The screen's JP1 is a plain, unkeyed 2 x 20 header on one short edge: rows 2.0 and 4.54 mm from the edge, pins 8.5 mm tall (datasheet p. 9).
