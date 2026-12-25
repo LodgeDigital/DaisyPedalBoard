@@ -109,12 +109,15 @@ for (a, b) in [(3.5, 17), (D - 17, D - 3.5)]:
 fl = cq.Workplane("XY", origin=(0, 0, 0)).pushPoints([(x, y) for x in SCREW_X for y in SCREW_Y]).circle(2.5 / 2).extrude(5)
 wrap = wrap.cut(fl)
 # rear face holes (normal to Y)
-ZJ = T1 + 30.0     # hole centre height, as drawn: 30 mm up the rear face from its lower fold
+ZJ = 21.0          # centre height of every opening, same as Z in build_back_panel.py: the layout there is copied here
 def ycyl(x, z, dia):  return cq.Workplane("XZ", origin=(0, -2, 0)).center(x, z).circle(dia / 2).extrude(-6)
-rear = ycyl(40, ZJ, 11.4).union(ycyl(80, ZJ, 11.4)).union(ycyl(200, ZJ, 11.4)).union(ycyl(250, ZJ, 15.0))
-dc = (cq.Workplane("XZ", origin=(0, -2, 0)).moveTo(295.3, ZJ - 7.1).lineTo(304.7, ZJ - 7.1).lineTo(304.7, ZJ)
-      .threePointArc((300, ZJ + 4.7), (295.3, ZJ)).close().extrude(-6))
-rear = rear.union(dc).union(ycyl(300, ZJ + 6.5, 2.5)).union(ycyl(300, ZJ - 9.0, 2.5))
+def ycut(x, z, w, h, slot=False):
+    p = cq.Workplane("XZ", origin=(0, -2, 0)).center(x, z)
+    return (p.slot2D(w, h) if slot else p.rect(w, h)).extrude(-6)
+rear = ycyl(238, ZJ, 12.0).union(ycyl(268, ZJ, 12.0)).union(ycyl(304, ZJ, 12.0))      # guitar in, foot pedal, amp out (Neutrik, on the main board)
+rear = rear.union(ycyl(150, ZJ, 15.0))                                                # screw-cap USB lead. ESTIMATE
+rear = rear.union(ycut(99, ZJ, 13.5, 8.5))                                            # on/off rocker, snap-in. ESTIMATE from the seller's picture
+rear = rear.union(ycut(60, ZJ, 13.2, 7.4, slot=True)).union(ycyl(45, ZJ, 3.4)).union(ycyl(75, ZJ, 3.4))   # USB-C power, and its two M3 bracket screws
 rear = rear.union(ycyl(60, 33.0, LED))     # charge light, above the USB power socket (same place as in build_back_panel.py)
 wrap = wrap.cut(rear)
 # holes in the sloped top, cut square to the sheet. (x, s): s = distance down the slope from the rear top fold
@@ -128,6 +131,13 @@ top = top.union(top_ws().center(175, 50).rect(230, 78).extrude(8).edges("|Z").ed
 wrap = wrap.cut(top)
 
 # ------------------------------------------------------------------ checks and export
+# Everything above counts x from the player's left, with y from the rear and z up. That is a left-handed set of axes, so the shape built so far is
+# the mirror image of the real case (it only shows in the rear holes). Mirror both sheets, so that the exported files are the real thing:
+# in the STEP files x runs from the player's right. (Found 2026-12-25: the first files with the new back holes had them the wrong way round.)
+def real(shape): return shape.mirror("YZ", basePointVector=(W / 2, 0, 0))
+sheet1, wrap = real(sheet1), real(wrap)
+def open_at(x_player, z): return not wrap.val().isInside(cq.Vector(W - x_player, T2 / 2, z))
+assert open_at(304, ZJ) and open_at(150, ZJ) and open_at(99, ZJ) and not open_at(W - 238, ZJ) and not open_at(W - 150, ZJ)
 out = sys.argv[1]
 for name, sh in (("Sheet1_base_and_walls", sheet1), ("Sheet2_wrap", wrap)):
     solid = sh.val()

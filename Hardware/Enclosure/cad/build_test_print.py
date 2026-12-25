@@ -5,7 +5,8 @@ each tab is fused to one half and overhangs the other by HALF mm, alternating be
 Usage: python3 cad/build_test_print.py step_dir out_dir"""
 import sys, math, cadquery as cq
 step, out = sys.argv[1], sys.argv[2]
-CUT, HALF, TH = 157.0, 6.0, 2.0        # cut line, overlap each side, tab thickness
+def flip(w): return w.mirror("YZ", basePointVector=(175, 0, 0))   # the STEP files count x from the player's right; the sums here count from the left, so flip on the way in and back on the way out
+CUT, HALF, TH = 124.0, 6.0, 2.0        # cut line (between the on/off switch and the screw-cap USB hole, clear of the posts and switch nuts), overlap each side, tab thickness
 THETA = math.degrees(math.atan(30/160)); ROT = 180 + THETA
 PEN = 0.2                      # how far the owner's part of a tab dips into its own sheet, so the tab fuses to it
 def box(r):                    # r = {'x':(lo,hi),'y':(lo,hi),'z':(lo,hi)}
@@ -34,12 +35,12 @@ def y_runs(shape, x, z, lo, hi, step=0.5):
     if inside: res.append((s0, hi))
     return res
 def export(w, name, report):
-    b = w.val().BoundingBox(); w = w.translate((-b.xmin, 0, 0)); b = w.val().BoundingBox()
+    w = flip(w); b = w.val().BoundingBox(); w = w.translate((-b.xmin, 0, 0)); b = w.val().BoundingBox()
     cq.exporters.export(w, f"{out}/{name}.stl")
     print(f"{name}: {b.xlen:.0f} x {b.ylen:.0f} x {b.zlen:.0f} mm, solids {len(w.solids().vals())}, volume {w.val().Volume()/1000:.1f} cm3")
 
 # ---------- base ----------
-base = cq.importers.importStep(f"{step}/Pedal_Sheet1_base_and_walls_1mm.step")
+base = flip(cq.importers.importStep(f"{step}/Pedal_Sheet1_base_and_walls_1mm.step"))
 bl, br = half(base, True), half(base, False)
 for i, y in enumerate((25, 80, 135)):               # on the inner (upper) face of the 1 mm base plate
     t = lap(i % 2 == 0, 'z', 1.0, +1, y=(y-12, y+12))
@@ -48,7 +49,7 @@ for i, y in enumerate((25, 80, 135)):               # on the inner (upper) face 
 baseL, baseR = bl, br
 
 # ---------- wrap ----------
-wrap = cq.importers.importStep(f"{step}/Pedal_Sheet2_wrap_1p5mm.step")
+wrap = flip(cq.importers.importStep(f"{step}/Pedal_Sheet2_wrap_1p5mm.step"))
 wr = wrap.rotate((0, 0, 0), (1, 0, 0), ROT)
 bb = wr.val().BoundingBox(); off = (0, -bb.ymin, -bb.zmin)
 wr = wr.translate(off)

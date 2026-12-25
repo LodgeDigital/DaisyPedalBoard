@@ -36,6 +36,13 @@ PIN_Y, PIN_DEEP = 27.5, 2.0
 assert PIN_Y + 1.5 <= 32.9 - 1.05            # plastic left beside the pilot holes
 bez = bez.cut(cq.Workplane("XY").box(111.2 - 105.0, 2 * PIN_Y, PIN_DEEP, centered=(False, True, False)).translate((105.0, 0, -8.9)))
 
+# The -X end: the display's flat flex folds over at the end of the glass and bulges past it, through the slot in the board, and the bezel pinched it
+# (Anthony, 2026-12-25). From his photo it reaches about X -106.7 (its tape -108.2) and Y -22..18, so within about 1 mm. The glass pocket is let out
+# there, right up past the back of the touch glass (Z -4.05), clear of the screw holes.
+FLEX_X, FLEX_Y, FLEX_TOP = 109.5, 25.0, -3.5
+assert FLEX_Y + 1.5 <= 32.9 - 1.05
+bez = bez.cut(cq.Workplane("XY").box(FLEX_X - 105.0, 2 * FLEX_Y, FLEX_TOP + 8.9, centered=(False, True, False)).translate((-FLEX_X, 0, -8.9)))
+
 # ---------- retainer (+X end; the -X end is the same part turned 180 degrees about Z) ----------
 LEN = 74
 bar  = cq.Workplane("XY").box(16.5, LEN, 2.5, centered=False).translate((101.9, -LEN/2, -13.0))
@@ -50,11 +57,12 @@ def screw_holes(x):                       # 2.8 mm clearance for M2.5
 # the outer side of the window has room for it, so the plug can't go in the wrong way round. Socket sizes are ESTIMATES: measure one first.
 SOCK_L, SOCK_W, KEY_L, KEY_D, GAP = 55.8, 6.1, 4.5, 1.2, 0.5
 XC = 107.6
+RAIL = 7.0      # was 5.0 and only just longer than the window: it snapped off the first print (Anthony, 2026-12-25)
 # Measured from Anthony's photos of the back of the board (2026-12-23), so within about 0.5 mm:
 #  - header end: resistors R1 and R2 sit under a corner of the bar (X up to 103.9, Y 30.5 to 33.8), so it is hollowed there, at both
 #    corners as they look the same; the white connector CON1 ends at X 101.3, so the bar starts at 102.3 instead of 101.9;
 #  - the other end: the display's folded flex comes through the board up to X 103.3, Y -20 to 21, so that retainer's bar is cut back.
-ret_h = (ret.union(cq.Workplane("XY").box(1.8, SOCK_L + 5, 5.0, centered=False).translate((102.3, -(SOCK_L + 5) / 2, -15.5)))   # a deeper inner rail
+ret_h = (ret.union(cq.Workplane("XY").box(1.8, 70, RAIL, centered=False).translate((102.3, -35, -10.5 - RAIL)))   # a deeper inner rail, run on past the window at both ends
          .cut(cq.Workplane("XY").box(SOCK_W + 2*GAP, SOCK_L + 2*GAP, 20, centered=(True, True, False)).translate((XC, 0, -20)))
          .cut(cq.Workplane("XY").box(SOCK_W/2 + GAP + KEY_D, KEY_L + 2*GAP, 9.4, centered=(False, True, False)).translate((XC, 0, -20)))
          .cut(cq.Workplane("XY").box(1.0, 200, 30, centered=(False, True, False)).translate((101.3, 0, -20))))
@@ -64,6 +72,8 @@ ret_h = ret_h.cut(screw_holes(HOLE_X_HEADER))
 ret = ret.cut(screw_holes(HOLE_X))
 # cut-out for the flex: X up to 105, Y -24..24, with 45 degree ends so that it prints standing up without support (3.1 mm lip on the first print)
 ret = ret.cut(cq.Workplane("XY").workplane(offset=-15).polyline([(101.0, -24), (101.9, -24), (105.0, -20.9), (105.0, 20.9), (101.9, 24), (101.0, 24)]).close().extrude(10))
+for side in (-1, 1):                   # slope the rail's ends off at 45 degrees, so that they print without support
+    ret_h = ret_h.cut(cq.Workplane("YZ").workplane(offset=100).polyline([(side * 35.1, -13.0), (side * 35.1, -18), (side * 30.6, -18), (side * 30.6, -17.5)]).close().extrude(4.2))
 assert SOCK_L / 2 + GAP + 1.5 <= 32.9 - 1.4            # wall left beside the screw holes
 
 def export(shape, name):

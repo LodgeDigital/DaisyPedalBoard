@@ -1,5 +1,5 @@
 """Proposed back panel with the jacks on the PCB: test strips to print, a clearance check and a layout picture.
-The steel files (build_case.py) are NOT changed by this: they follow once the strips have been tried with the real parts.
+build_case.py has a copy of these holes (since 2026-12-25), so change both. Nothing goes to the steel shop until the real parts have been tried.
 Usage: python3 cad/build_back_panel.py out_dir
 x is across from the rear left (seen from the player's side), y is from the rear, z is up from the underside of the base."""
 import sys, math, cadquery as cq
@@ -16,10 +16,12 @@ JACK_W, JACK_D, JACK_H = 18.2, 23.5, 15.7   # body, same drawing
 JACKS = [(238, "GUITAR IN"), (268, "FOOT PEDAL"), (304, "AMP OUT")]   # 30 and 36 apart, to clear the ribbon plug; Anthony has pedals with 21 to 22
 JACK_HOLE = 12.0              # Neutrik's drawing gives 11.4 mm; 0.6 mm more lets three jacks on one rigid board line up. The nut covers it
 DATA = (150, 15.0)            # the screw-cap USB panel cable
-SWITCH = (99, 6.5)            # miniature toggle with a 6 mm or 1/4 inch bush
+SWITCH = (99, 13.5, 8.5)      # snap-in rocker: x, width, height. ESTIMATE from the seller's picture
 USB = (60, 13.2, 7.4)         # opening for the cable's plug body (12.35 x 6.5 at most in the USB-C standard)
 LIGHT = (60, 33.0, 4.8)       # charge light above the USB socket: x, z, hole for a 5 mm LED pushed in from behind and glued, no holder. ESTIMATE
 LED_TRIAL = [(112, 4.7), (123, 4.8), (134, 5.0)]   # on the printed power strip only: which hole suits the real LEDs?
+ROCKER_TRIAL = [(198, 13.0, 8.0), (217, 14.0, 9.0)]   # on the printed strips only, either side of SWITCH's size
+JOINT = 180.0                 # the strips clip together here with a flat dovetail
 BRACKET = 15.0                # M3 screws either side of the USB socket, for the brackets that hold the power board
 MAIN = (220, 314, 3.0, 103.0)  # x0, x1, y0, y1: 94 x 100. Stops clear of the right preset switch
 POWER = (37, 87, 2.0, 49.0)   # 50 x 47, from PowerBoard/build_board.py. Clear of the left preset switch (x 26) and the toggle
@@ -74,7 +76,8 @@ def strip(x0, x1, z0=3.0, z1=52.0):
             s = s.cut(cq.Workplane("XY", origin=(0, 0, T - 0.5)).center(*P(x, z)).text(text, 5, 1.0, combine=False, kind="bold"))
     for x, t in JACKS: hole(x, JACK_HOLE); label(x, t.split()[0] if t != "AMP OUT" else "AMP")
     hole(*DATA); label(DATA[0], "UPDATE")
-    hole(*SWITCH); label(SWITCH[0], "POWER")
+    if x0 < SWITCH[0] < x1:
+        s = s.cut(cq.Workplane("XY", origin=(0, 0, -1)).center(*P(SWITCH[0], Z)).rect(SWITCH[1], SWITCH[2]).extrude(T + 2)); label(SWITCH[0], "POWER")
     for d in (-BRACKET, BRACKET): hole(USB[0] + d, 3.4)
     hole(LIGHT[0], LIGHT[2], LIGHT[1])
     for x, d in LED_TRIAL: hole(x, d, 12.0); label(x, str(d), 19.5)
@@ -82,11 +85,24 @@ def strip(x0, x1, z0=3.0, z1=52.0):
         s = s.cut(cq.Workplane("XY", origin=(0, 0, -1)).center(*P(USB[0], Z)).slot2D(USB[1], USB[2]).extrude(T + 2))
         label(USB[0], "5V USB-C")
     return s
-for name, a, b in (("Back_panel_jacks", 214, 334), ("Back_panel_power", 25, 170)):
-    s = strip(a, b); v = s.val(); bb = v.BoundingBox()
+X0, X1 = 4.0, 346.0
+whole = strip(X0, X1)
+for x, w, h in ROCKER_TRIAL:
+    whole = whole.cut(cq.Workplane("XY", origin=(0, 0, -1)).center(X1 - x, Z - 3.0).rect(w, h).extrude(T + 2))
+    whole = whole.cut(cq.Workplane("XY", origin=(0, 0, T - 0.5)).center(X1 - x, Z + 6.5).text(f"{w:g}x{h:g}", 4, 1.0, combine=False, kind="bold"))
+J = X1 - JOINT
+def tongue(gap):                       # dovetail pointing at the jacks half
+    return (cq.Workplane("XY", origin=(0, 0, -1)).polyline([(J + 1, 24.5 - 5 - gap), (J - 8 - gap, 24.5 - 8 - gap), (J - 8 - gap, 24.5 + 8 + gap), (J + 1, 24.5 + 5 + gap)])
+            .close().extrude(T + 2))
+side = lambda a, b: cq.Workplane("XY").box(b - a, 100, 20, centered=False).translate((a, -20, -5))
+jacks = whole.intersect(side(-5, J)).cut(tongue(0.15))
+power = whole.intersect(side(J, 400)).union(whole.intersect(tongue(0.0)))
+for name, s in (("Back_panel_jacks", jacks), ("Back_panel_power", power)):
+    v = s.val(); bb = v.BoundingBox()
     assert v.isValid() and len(s.solids().vals()) == 1
     cq.exporters.export(s, f"{out}/{name}_test_print.stl")
     print(f"{name}: {bb.xlen:.0f} x {bb.ylen:.0f} x {bb.zlen:.1f} mm")
+print("the two strips overlap by", round(jacks.intersect(power).val().Volume(), 3) if jacks.intersect(power).vals() else 0, "mm3")
 
 # ---------- the picture ----------
 fig, (a, b) = plt.subplots(2, 1, figsize=(13, 10.4), gridspec_kw={"height_ratios": [60, 160]}, facecolor="white")
@@ -96,7 +112,7 @@ a.add_patch(Rectangle((0, 1), 350, 59, fc="#d9dde1", ec="#333", lw=1.5))
 for x, t in JACKS:
     a.add_patch(Circle((R(x), Z), 8, fc="#333")); a.add_patch(Circle((R(x), Z), 3.3, fc="black", ec="#aaa")); a.text(R(x), 40, t, ha="center", fontsize=11, weight="bold")
 a.add_patch(Circle((R(DATA[0]), Z), 11, fc="#555", ec="#222")); a.text(R(DATA[0]), 40, "UPDATE\n(screw cap)", ha="center", fontsize=11, weight="bold")
-a.add_patch(Circle((R(SWITCH[0]), Z), 5, fc="#bbb", ec="#333")); a.add_patch(Rectangle((R(SWITCH[0]) - 1.5, Z), 3, 11, fc="#eee", ec="#333")); a.text(R(SWITCH[0]), 40, "ON / OFF", ha="center", fontsize=11, weight="bold")
+a.add_patch(Rectangle((R(SWITCH[0]) - 7.5, Z - 4.5), 15, 9, fc="#222", ec="#000")); a.text(R(SWITCH[0]), 40, "ON / OFF", ha="center", fontsize=11, weight="bold")
 a.add_patch(FancyBboxPatch((R(USB[0]) - 4, Z - 1), 8, 2, boxstyle="round,pad=2.7", fc="black"))
 for d in (-BRACKET, BRACKET): a.add_patch(Circle((R(USB[0]) + d, Z), 2.6, fc="#999", ec="#333"))
 a.add_patch(Circle((R(LIGHT[0]), LIGHT[1]), 2.4, fc="#d22", ec="#333")); a.text(R(LIGHT[0]) + 8, LIGHT[1], "charge light", va="center", fontsize=9)

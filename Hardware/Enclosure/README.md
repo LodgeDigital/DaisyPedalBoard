@@ -27,7 +27,7 @@ real screen picture. They are not photos and not to be measured from; the rocker
 
 ## Hole positions (mm)
 
-Origin at the rear left of the base. x is across, y is from the rear.
+Origin at the rear left of the base, seen from the player's side. x is across to the right, y is from the rear. In the STEP files x runs the other way (350 - x), as those axes would otherwise give a mirrored case.
 
 **Sheet 1, base**
 - Feet: Ø4.5 at (35, 30), (315, 30), (35, 130), (315, 130)
@@ -44,7 +44,7 @@ Origin at the rear left of the base. x is across, y is from the rear.
 - LEDs have no holders (Anthony, 2026-12-23): a 5 mm LED is pushed up from behind and glued, legs in heat-shrink. By calculation its tip stands about 0.3 mm
   above the steel. ESTIMATE: the power strip in `printed/back_panel_test/` has 4.7, 4.8 and 5.0 mm holes to try; paint makes a hole smaller
 - Screen cut-out: 230 x 78 centred at x = 175, 50 mm down the slope
-- Rear wall, 30 mm above the lower fold: IN x = 40, OUT x = 80, expression x = 200 (all Ø11.4, placeholder), USB-C panel cable x = 250 (Ø15), DC socket x = 300 (9.4 x 11.8 cut-out plus two Ø2.5 holes)
+- Rear wall, centres 21 mm up: USB-C power x = 60 (13.2 x 7.4 slot, M3 bracket holes at 45 and 75), charge light x = 60 at 33 mm up (Ø4.8), on/off rocker x = 99 (13.5 x 8.5), screw-cap USB x = 150 (Ø15), jacks x = 238, 268, 304 (Ø12). ESTIMATES until tried with the real parts
 
 ## Support posts
 
@@ -73,29 +73,29 @@ Parts in `printed/`, built by `cad/build_screen_mount.py`. See `pages/ScreenMoun
 
 ## Test-fit print of the whole case
 
-`cad/build_test_print.py` splits both sheets at X = 157 mm (clear of all holes, posts and switch nuts, and giving 163 and 199 mm pieces) into four pieces for a 256 mm bed (Bambu X1C or P1),
+`cad/build_test_print.py` splits both sheets at X = 124 mm (clear of all holes, posts and switch nuts, and giving 130 and 232 mm pieces) into four pieces for a 256 mm bed (Bambu X1C or P1),
 in `printed/test_enclosure/`. The wrap pieces are turned so the sloped top lies flat on the bed, outer face down. The plastic stands in for the
 steel at its real thickness (1 mm and 1.5 mm), so it is floppy but tests fit. Seven glue-on lap tabs (2 mm thick, 12 mm wide, 6 mm either side of the cut)
 sit on the inside faces: three on the base plate, two on the underside of the front band of the top, one on the rear wall and one on the front wall. Each tab is
 printed on one half and overhangs the other, alternating, so the halves register when glued. The tabs are for the printed test only; they are not in the steel files.
-Supports are needed under the flanges and under the tab overhangs. Largest piece 199 x 167 x 58 mm. Slicer: 0.4 mm nozzle, 0.2 mm layers, thin-wall detection on (the sheets are only 2 to 4 lines wide, so they print as solid perimeters), supports on build plate only.
+Supports are needed under the flanges and under the tab overhangs. Largest piece 232 x 167 x 58 mm. Slicer: 0.4 mm nozzle, 0.2 mm layers, thin-wall detection on (the sheets are only 2 to 4 lines wide, so they print as solid perimeters), supports everywhere (NOT "on build plate only": the folded edges stand over the part itself).
 
 ## Open items
 
-- Jack hole sizes are placeholders: measure the real jacks and the DC socket.
 - PCB standoff holes are not in the base yet: they wait for the PCB layout.
 - Stomp switch lug length, bracket size and lug spacing are not measured.
 - Jack hole height differs between the Case drawing and the 3D page (31 mm vs 23 mm above the base).
 - Printed mock-up still to test: fit of the switches, posts and screen frame.
 
-## Proposed back panel: jacks on the PCB (2026-12-23, not in the steel files yet)
+## Back panel: jacks on the PCB (2026-12-23; in the steel and test-print files since 2026-12-25, still to be tried with real parts)
 
 Anthony wants the back jacks and the power socket on the circuit boards instead of on wires. `cad/build_back_panel.py` holds the layout, checks
-the clearances and makes two flat strips to print (`printed/back_panel_test/`). Every size there marked ESTIMATE is still to be measured.
+the clearances and makes two flat strips to print (`printed/back_panel_test/`): the whole back, in two halves that clip together, with spare trial holes for the rocker and LED. Every size there marked ESTIMATE is still to be measured.
+- `cad/build_screen_end_test.py` makes a flat 1.5 mm frame, the cable end of the screen opening, to try the bezel end piece, lid and right retainer together
 
 - Two boards. **Main** (94 x 100 mm): on the right (Anthony's idea: the screen's cable comes out there), guitar in x = 238, foot pedal x = 268, amp out x = 304 (12 mm holes), the Seed and the input buffer. **Power** (50 x 47 mm, with the battery charger): on the left, USB-C
   at x = 60 with the charge light above it (z = 33). One 5-wire cable joins them.
-- Screw-cap USB (firmware updates) x = 150, on a lead to the Seed's own USB socket. On/off toggle x = 99, wired to the power board.
+- Screw-cap USB (firmware updates) x = 150, on a lead to the Seed's own USB socket. On/off snap-in rocker x = 99 (13.5 x 8.5 mm hole, ESTIMATE), wired to the power board.
 - All openings centred 21 mm up (was 31), so that the main board clears the screen.
 - Screen cable (proposed): 40-way ribbon with 2.54 mm IDC sockets at both ends, into a keyed right-angle 2 x 20 box header on the main board.
   The screen's JP1 is a plain, unkeyed 2 x 20 header on one short edge: rows 2.0 and 4.54 mm from the edge, pins 8.5 mm tall (datasheet p. 9).
@@ -114,7 +114,7 @@ the clearances and makes two flat strips to print (`printed/back_panel_test/`). 
 - Tight spots: the main board's front edge under the screen (about 15 mm), and the
   ribbon plug behind the screen, taken as 15 mm (ESTIMATE): about 7 mm is left above the main board at y = 75, so only low parts there.
 - No 3D printer for now (Anthony, 2026-12-23), so the layout goes on from measurements. The strips are for when the printer is back, before any steel is cut.
-- Once the sizes are measured, move the holes in `build_case.py` and rebuild the steel files, drawing and test case.
+- Once the sizes are measured, correct the holes in `build_back_panel.py` and `build_case.py` and rebuild the steel files, drawing and test case.
 
 ## Rebuilding
 
