@@ -50,7 +50,7 @@ Origin at the rear left of the base. x is across, y is from the rear.
 
 Two printed posts stand on the base between the stomp switches (x = 140 and 210) and carry the underside of the top through a
 2.5 mm foam pad. Each is a slot shape, 34 mm front to back by 16 mm wide, with its top cut to the lid slope (about 10.6 degrees).
-A self-tapping screw (3 mm, about 12 mm long) from underneath goes into a 2.5 mm pilot hole about 10 mm deep at the rear
+A self-tapping screw (3 mm, 10 mm long, with a washer) from underneath goes into a 2.5 mm pilot hole about 10 mm deep at the rear
 end. A 4 mm peg at the front end sits in the second hole so the post cannot twist. See `pages/SupportPost3D.html`. Print file: `printed/Support_post_print.stl` (print 2; built by `cad/build_support_post.py`), printed with the sloped top flat on the bed so the lid angle is as accurate as the bed face.
 
 ## Screen mount (printed, PETG)
@@ -59,10 +59,11 @@ Parts in `printed/`, built by `cad/build_screen_mount.py`. See `pages/ScreenMoun
 
 - **Bezel** (1 off, about 246 x 86 mm, so it needs a 256 mm bed): flat 2.5 mm flange on the steel (8 mm lip at the ends, 4 mm on the long sides),
   body through the 230 x 78 cut-out, 193 x 62 window chamfered to 200 x 69. Pockets: touch glass 2.5 mm below the steel, board behind it.
-  Four 2.1 mm pilot holes in the end-wall ledges take the M2.5 corner screws. Print rim down; no supports apart from the window chamfer.
+  The ledge at the header end has a recess 55 mm long and 2 mm deep for the header's solder pins, which hit it on the first test print.
+  Four 2.1 mm pilot holes in the end-wall ledges take the M2.5 corner screws; the two at the header end sit 0.5 mm further out (108.4 mm from the middle, not 107.9). Print rim down; no supports apart from the window chamfer.
 - **Retainer** (left end; the right end has its own version with a window for the cable, see below): a Z shape. A 16.5 x 74 bar
   behind the board, an arm up beside the bezel wall and a 10 mm hook under the steel. Print standing on the 74 mm end so every layer is the full Z.
-- **Fixings**: four M2.5 self-tapping screws, about 12 mm, up through the retainer bar's Ø2.8 holes and the board's Ø3.0 holes into the bezel ledges.
+- **Fixings**: four M2.5 x 10 mm self-tapping screws (they bite 5.9 mm; the pilot holes are 6 mm deep, so 12 mm is too long), up through the retainer bar's Ø2.8 holes and the board's Ø3.0 holes into the bezel ledges.
   The 2.1 mm pilot is a first guess: if the screws bite too loosely or the PETG splits, change it by 0.1 mm. Don't over-tighten; heat-set inserts are the fallback.
 - **Stack** (down from the top of the steel): foam gasket 1.8 to 2.5 (0.8 mm closed-cell PE foam, single-sided, lightly squeezed into the 0.7 mm gap; strips up to 2.8 mm wide
   along the long sides and 6.5 mm at the ends; estimate, not test-fitted), glass to 4.05, LCD to 8.9, board to 10.5. The hook sits 0.2 mm under the steel,

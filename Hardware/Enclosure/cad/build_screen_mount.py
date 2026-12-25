@@ -25,8 +25,16 @@ win = (cq.Workplane("XY").workplane(offset=0).rect(193, 62)
 bez = bez.cut(win)
 bez = bez.cut(cq.Workplane("XY").workplane(offset=-2.2).rect(193, 62).extrude(2.3))
 # four pilot holes for the M2.5 self-tapping screws, 2.1 mm, 6 mm deep up from the ledge
-pts = [(sx*107.9, sy*32.9) for sx in (-1, 1) for sy in (-1, 1)]
+# measured on the first test print (Anthony, 2026-12-25): the two at the header end (+X) sit 0.5 mm further out than the drawing
+HOLE_X, HOLE_X_HEADER = 107.9, 108.4
+pts = [(x, sy*32.9) for x in (-HOLE_X, HOLE_X_HEADER) for sy in (-1, 1)]
 bez = bez.cut(cq.Workplane("XY").workplane(offset=-8.9).pushPoints(pts).circle(1.05).extrude(6.0))
+
+# The +X end (header end): the solder pins of the 2 x 20 header stick out of the front of the board, about 1.6 mm (Anthony, first test print,
+# 2026-12-24), and hit the ledge. Rows at X 106.4 and 108.9, Y -24.1..24.1. Recess 2.0 mm deep, right across the ledge, clear of the screw holes.
+PIN_Y, PIN_DEEP = 27.5, 2.0
+assert PIN_Y + 1.5 <= 32.9 - 1.05            # plastic left beside the pilot holes
+bez = bez.cut(cq.Workplane("XY").box(111.2 - 105.0, 2 * PIN_Y, PIN_DEEP, centered=(False, True, False)).translate((105.0, 0, -8.9)))
 
 # ---------- retainer (+X end; the -X end is the same part turned 180 degrees about Z) ----------
 LEN = 74
@@ -34,7 +42,8 @@ bar  = cq.Workplane("XY").box(16.5, LEN, 2.5, centered=False).translate((101.9, 
 arm  = cq.Workplane("XY").box(3.0, LEN, 11.3, centered=False).translate((115.4, -LEN/2, -13.0))
 hook = cq.Workplane("XY").box(10.0, LEN, 3.0, centered=False).translate((115.4, -LEN/2, -4.7))
 ret = bar.union(arm).union(hook)
-ret = ret.cut(cq.Workplane("XY").workplane(offset=-14).pushPoints([(107.9, 32.9), (107.9, -32.9)]).circle(1.4).extrude(5))   # 2.8 mm clearance for M2.5
+def screw_holes(x):                       # 2.8 mm clearance for M2.5
+    return cq.Workplane("XY").workplane(offset=-14).pushPoints([(x, 32.9), (x, -32.9)]).circle(1.4).extrude(5)
 
 # The +X end (right-hand end in the case) has the screen's 2 x 20 pin header under the bar: rows at X 106.4 and 108.9, Y -25.4..25.4.
 # This one has a window that a 40-way ribbon socket (IDC, 2.54 mm) passes through. The socket has a key bump on one long side, and only
@@ -51,7 +60,10 @@ ret_h = (ret.union(cq.Workplane("XY").box(1.8, SOCK_L + 5, 5.0, centered=False).
          .cut(cq.Workplane("XY").box(1.0, 200, 30, centered=(False, True, False)).translate((101.3, 0, -20))))
 for side in (-1, 1):
     ret_h = ret_h.cut(cq.Workplane("XY").box(3.0, 8.0, 1.2, centered=(False, True, False)).translate((101.6, side * 33.6, -11.7)))
-ret = ret.cut(cq.Workplane("XY").box(4.0, 48, 10, centered=(False, True, False)).translate((101.0, 0, -15)))
+ret_h = ret_h.cut(screw_holes(HOLE_X_HEADER))
+ret = ret.cut(screw_holes(HOLE_X))
+# cut-out for the flex: X up to 105, Y -24..24, with 45 degree ends so that it prints standing up without support (3.1 mm lip on the first print)
+ret = ret.cut(cq.Workplane("XY").workplane(offset=-15).polyline([(101.0, -24), (101.9, -24), (105.0, -20.9), (105.0, 20.9), (101.9, 24), (101.0, 24)]).close().extrude(10))
 assert SOCK_L / 2 + GAP + 1.5 <= 32.9 - 1.4            # wall left beside the screw holes
 
 def export(shape, name):
