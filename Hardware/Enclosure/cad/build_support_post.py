@@ -1,13 +1,15 @@
 """Printed lid support post (print 2). Slot shape 34 (front to back) x 16 mm, top cut to the lid slope (tan = 30/160),
-34 mm tall at the rear end, 28 mm at the front. Self-tapping M3 pilot hole 2.5 mm x 10 mm deep at the rear end,
+40.1 mm tall at the rear end, 33.7 mm at the front, which leaves 1.4 mm under the lid for two layers of 0.8 mm foam tape (it follows the case height). Self-tapping M3 pilot hole 2.5 mm x 10 mm deep at the rear end,
 4 mm locating peg 0.9 mm long at the front end, 22 mm apart. Local axes: X across, Y front(+) to rear(-), Z up from the base plate.
 Usage: python3 cad/build_support_post.py out_dir"""
-import sys, math, cadquery as cq
+import sys, os, math, cadquery as cq
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from build_board_mounts import REAR
 out = sys.argv[1] if len(sys.argv) > 1 else "."
-L, Wd, H_REAR, T = 34.0, 16.0, 34.0, 30/160
+L, Wd, H_REAR, T = 34.0, 16.0, REAR - 24.9, 30/160
 THETA = math.degrees(math.atan(T))
 post = cq.Workplane("XY").slot2D(L, Wd, 90).extrude(H_REAR + 2)          # long axis along Y
-# cut the top to the lid slope: plane through (y=-17, z=34) falling towards the front (+Y)
+# cut the top to the lid slope: plane through (y=-17, z=H_REAR) falling towards the front (+Y)
 # plane z = H_REAR - (y+17)*T
 cutter = (cq.Workplane("YZ").polyline([(-60, H_REAR - (-60+17)*T), (60, H_REAR - (60+17)*T), (60, 100), (-60, 100)]).close()
           .extrude(20, both=True))

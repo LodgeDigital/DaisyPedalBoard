@@ -1,6 +1,6 @@
 """Flat 1.5 mm test piece: the right-hand (cable) end of the screen opening, to try the bezel, lid and retainer sandwich.
 It pairs with the bezel's cable-end test piece (the last 35 mm of the bezel) and the right retainer, M2.5 x 10 screws, no screen needed.
-Usage: python3 cad/build_screen_end_test.py out_dir   (reads the lid from step/ and the mount parts from printed/)
+Usage: python3 cad/build_screen_end_test.py out_dir plastic_step_dir   (the lid built with build_case.py's "plastic" option; reads the mount parts from printed/)
 Plate coordinates as in build_screen_mount.py: X across, Y along the slope, Z 0 = outside face of the lid, opening centred on 0, 0."""
 import sys, math, cadquery as cq
 out = sys.argv[1]
@@ -17,7 +17,8 @@ print_piece = frame.cut(label)
 # ---------- checks ----------
 # same opening as the lid itself? Lay the sloped top flat and compare, clear of the folds and of the extra bar
 th = math.atan(30 / 160)
-lid = (cq.importers.importStep("step/Pedal_Sheet2_wrap_1p5mm.step").translate((-175, 0, -60)).rotate((0, 0, 0), (1, 0, 0), math.degrees(th))
+sys.path.insert(0, "cad"); from build_board_mounts import REAR
+lid = (cq.importers.importStep(f"{sys.argv[2]}/Pedal_Sheet2_wrap_1p5mm.step").translate((-175, 0, -REAR)).rotate((0, 0, 0), (1, 0, 0), math.degrees(th))
        .rotate((0, 0, 0), (0, 0, 1), 0).translate((0, -50, 0)))
 zone = box(BAR + 1, X1, -44, 44, -T, 0)
 a, b = lid.intersect(zone), frame.intersect(zone)
@@ -35,5 +36,5 @@ v = print_piece.val(); bb = v.BoundingBox()
 assert v.isValid() and len(print_piece.solids().vals()) == 1
 print(f"print: {bb.xlen:.0f} x {bb.ylen:.0f} x {bb.zlen:.1f} mm")
 cq.exporters.export(print_piece.translate((-X0, Y, T)), f"{out}/Screen_opening_end_test_print.stl")
-if len(sys.argv) > 2:                    # parts for a picture
-    for n, s in (("p_bezel", bezel), ("p_lid", print_piece), ("p_ret", ret)): cq.exporters.export(s, f"{sys.argv[2]}/{n}.stl")
+if len(sys.argv) > 3:                    # parts for a picture
+    for n, s in (("p_bezel", bezel), ("p_lid", print_piece), ("p_ret", ret)): cq.exporters.export(s, f"{sys.argv[3]}/{n}.stl")

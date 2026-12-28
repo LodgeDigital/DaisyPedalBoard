@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Pedal chassis, lid and base</title>
+<meta name="claude:search" content="Interactive 3D exploded view of a folded steel guitar pedal case with nothing fitted: the black sloped lid lifts off the base. One slider opens and closes it; it can be turned over, viewed from any side, and its holes are named.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15181b);--ink:light-dark(#17191c,#f1f3f4);--soft:light-dark(#555c63,#aeb5bb);--line:light-dark(#d5dade,#363c42);--sky:light-dark(#8fc3d6,#5f98ad);--red:light-dark(#c8202a,#ff6a68);--on:light-dark(#fff,#15181b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 372px;overflow:hidden}
+#left{display:grid;grid-template-rows:minmax(0,1fr) auto}
+#stage{position:relative;background:var(--sky);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+#say{margin:0;padding:12px 20px;min-height:68px;background:#17191c;color:#f1f3f4}
+#tags span{position:absolute;left:0;top:0;padding:1px 7px;border-radius:3px;background:#fff;color:#17191c;font-size:13px;font-weight:600;white-space:nowrap;pointer-events:none}
+#wait{position:absolute;inset:0;display:grid;place-content:center;color:#0e1a20;font-weight:600}
+main{overflow-y:auto;padding:20px 20px 24px}
+h1{font:700 34px/1.05 "Barlow Semi Condensed",Barlow,sans-serif;margin:0 0 6px}
+main>p{margin:0 0 14px;color:var(--soft)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button{font:600 15px/1 Barlow,sans-serif;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.go{flex:1;background:var(--red);border-color:var(--red);color:var(--on)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+ol{list-style:none;margin:0 0 14px;padding:0;border-top:1px solid var(--line)}
+ol li{padding:10px 0 4px;border-bottom:1px solid var(--line)}
+label{display:flex;justify-content:space-between;font-weight:600}
+output{color:var(--soft);font-weight:500}
+input[type=range]{width:100%;height:34px;margin:0;accent-color:var(--red);cursor:pointer}
+h2{font:600 16px/1.3 Barlow,sans-serif;margin:0 0 4px}
+ul{margin:0 0 14px;padding-left:18px;color:var(--soft);font-size:14.5px}
+@media(max-width:760px){body{grid-template:calc(40vh + 76px) minmax(0,1fr)/minmax(0,1fr)}main{padding:14px 16px 24px}h1{font-size:28px}#say{font-size:14px;padding:8px 16px;min-height:76px}}
+</style></head><body>
+<div id="left"><div id="stage"><div id="tags" aria-hidden="true"></div><div id="wait">Loading the parts…</div></div><p id="say" aria-live="polite">Drag to turn, scroll or pinch to zoom. Tap a part to see what it is.</p></div>
+<main>
+<h1>Pedal chassis, lid and base</h1>
+<p>Just the two folded steel parts, with nothing fitted.</p>
+<div class="row"><button class="go" id="apart">Lift the lid off</button><button class="go" id="together">Close it</button></div>
+<ol><li><label for="gap">Lid<output id="gapo" for="gap">Off</output></label><input type="range" id="gap" min="0" max="100" value="100"></li></ol>
+<div class="row" id="views" role="group" aria-label="View"><button data-v="front">Front</button><button data-v="back">Back</button><button data-v="end">End</button><button data-v="corner">End joint</button></div>
+<div class="row"><button id="flip" aria-pressed="false">Turn it over</button><button id="names" aria-pressed="true">Names</button></div>
+<h2>The two parts</h2>
+<ul>
+<li><b>Lid:</b> 1.5 mm steel, 350 x 160 mm, one piece: front, sloped top and back.</li>
+<li><b>Base:</b> 1 mm steel, one piece: the floor and both end walls. It goes straight up into the lid.</li>
+<li>Six M3 screws go up through the base into the lid's folded lips.</li>
+</ul>
+<h2>Not final yet</h2>
+<ul>
+<li>Drawn 60 mm high at the back and 30 mm at the front. It may go up by 5 mm.</li>
+<li>The end joint, with its 0.8 mm gap and the small slits by the corners, hasn't been test-fitted.</li>
+</ul>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id),still=matchMedia('(prefers-reduced-motion: reduce)').matches,LIFT=105;
+let goal=1,open=1,flipGoal=0,flip=0,frame=0,named=true,lastC=null,lastD=0,lit=null;
+const parts=[],info={Lid:'1.5 mm steel. The front, sloped top and back are one folded piece, open at both ends.',Base:'1 mm steel. The floor and both end walls are one folded piece. The walls close the ends of the lid.'};
+const say=(a,b)=>{const p=$('say'),t=document.createElement('b');t.textContent=a+'. ';p.replaceChildren(t,b)};
+const set=v=>{goal=v;const n=Math.round(v*100);$('gap').value=n;$('gapo').textContent=n===0?'Closed':n===100?'Off':n+'%';draw()};
+$('gap').addEventListener('input',e=>{set(e.target.value/100);open=goal});
+$('apart').onclick=()=>{set(1);say('Lid','With the six screws out, it lifts straight off the base.')};
+$('together').onclick=()=>{set(0);say('Closed','The end walls sit just inside the lid, with a 0.8 mm gap at the front and back.')};
+
+const stage=$('stage'),R=new THREE.WebGLRenderer({antialias:true,alpha:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputEncoding=THREE.sRGBEncoding;stage.prepend(R.domElement);
+const S=new THREE.Scene(),cam=new THREE.PerspectiveCamera(28,1,10,6000),root=new THREE.Group();S.add(root);
+S.add(new THREE.HemisphereLight(0xffffff,0x8a97a0,.85));
+[[300,600,500,.75],[-500,200,-300,.4],[100,-500,200,.3]].forEach(([x,y,z,i])=>{const l=new THREE.DirectionalLight(0xffffff,i);l.position.set(x,y,z);S.add(l)});
+const ctl=new THREE.OrbitControls(cam,R.domElement);ctl.enableDamping=!still;ctl.dampingFactor=.12;ctl.minDistance=60;ctl.maxDistance=4000;
+const draw=()=>{if(!frame)frame=requestAnimationFrame(tick)};
+ctl.addEventListener('change',draw);
+
+const colour={Lid:'#2b2e33',Base:'#8d96a1'},lin=c=>new THREE.Color(c).convertSRGBToLinear();
+function build(d){d.forEach(p=>{const b=Uint8Array.from(atob(p.m),c=>c.charCodeAt(0)),q=new Int16Array(b.buffer),a=Float32Array.from(q,v=>v/100);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(a,3));g.computeVertexNormals();g.computeBoundingBox();
+  const o=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:lin(colour[p.n]),roughness:.55,metalness:.1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}));
+  o.add(new THREE.LineSegments(new THREE.EdgesGeometry(g,32),new THREE.LineBasicMaterial({color:p.n==='Lid'?0x959ca4:0x20262b,transparent:true,opacity:.6})));
+  o.name=p.n;root.add(o);parts.push(o)});
+ $('wait').remove();size();view('front');draw()}
+
+const box=new THREE.Box3(),one=new THREE.Box3(),mid=new THREE.Vector3(),v3=new THREE.Vector3();
+function fit(){box.makeEmpty();parts.forEach(o=>box.union(one.copy(o.geometry.boundingBox).translate(o.position)));box.getCenter(mid);const r=box.getSize(v3).length()/2;
+ mid.applyMatrix4(root.matrix);return r/(Math.tan(cam.fov*Math.PI/360)*Math.min(1,cam.aspect))*.92}
+function tick(){frame=0;if(!parts.length)return;let busy=false;
+ const e=goal-open;if(Math.abs(e)>.001){open+=still?e:Math.sign(e)*Math.min(Math.abs(e),Math.max(Math.abs(e)*.075,.009));busy=true}else open=goal;
+ const f=flipGoal-flip;if(Math.abs(f)>.001){flip+=still?f:f*.12;busy=true}else flip=flipGoal;
+ parts[0].position.y=LIFT*open;root.rotation.x=flip*Math.PI;root.updateMatrix();root.updateMatrixWorld(true);
+ const d=fit();if(lastC){v3.copy(cam.position).sub(ctl.target).multiplyScalar(d/lastD);ctl.target.add(mid.clone().sub(lastC));cam.position.copy(ctl.target).add(v3)}
+ lastC=mid.clone();lastD=d;if(ctl.update())busy=true;
+ R.render(S,cam);tags(busy);if(busy)draw()}
+
+// names: part, x from the player's left, then either s = mm down the slope, z = height on the back, or a point on the base
+const n=Math.hypot(30,160),slope=(x,s)=>[x-175,60-30*s/n,-80+160*s/n],back=(x,z)=>[x-175,z,-80];
+const names=[['Lid',0,slope(230,105)],['Base',1,[-60,1,20]],['Screen',0,slope(175,50),1],['Preset back',0,slope(26,50)],['Preset next',0,slope(324,50)],...[1,2,3,4,5].map((k,i)=>['Slot '+k,0,slope(35+70*i,127)]),
+ ['Guitar in',0,back(238,21)],['Foot pedal',0,back(268,21)],['Amp out',0,back(304,21)],['Update USB',0,back(150,21)],['On/off',0,back(99,21)],['USB-C power',0,back(60,21)],['Charge light',0,back(60,33)],['End wall',1,[-175,24,-10]],['End wall',1,[175,24,-10]]];
+const look=new THREE.Raycaster(),dir=new THREE.Vector3(),normal=new THREE.Vector3();
+function hidden(i){const b=names[i],p=b[2];normal.set(0,0,0);if(b[0]==='Base')normal.set(0,1,0);else if(b[0]==='End wall')normal.set(Math.sign(p[0]),0,0);else if(p[2]===-80)normal.set(0,0,-1);else normal.set(0,160/n,30/n);
+ normal.transformDirection(root.matrixWorld);dir.copy(v3).sub(cam.position);const far=dir.length();dir.normalize();if(normal.dot(dir)>-.08)return true;look.set(cam.position,dir);const h=look.intersectObjects(parts,false)[0];return !!h&&h.distance<far-3}
+function tags(busy){const t=$('tags');if(!t.children.length)names.forEach(b=>{const e=document.createElement('span');e.textContent=b[0];t.append(e)});
+ const w=stage.clientWidth,h=stage.clientHeight,used=[];
+ names.forEach((b,i)=>{const el=t.children[i];let ok=named&&!busy;
+  if(ok){v3.set(...b[2]);if(!b[1])v3.y+=LIFT*open;v3.applyMatrix4(root.matrixWorld);ok=!hidden(i);v3.project(cam);
+   const x=(v3.x+1)/2*w,y=(1-v3.y)/2*h+(i>2&&b[0]!=='End wall'?(b[0]==='Charge light'?-22:22):0),W=b[0].length*7+16,r=[x-W/2,y-11,x+W/2,y+11];ok=ok&&r[0]>2&&r[2]<w-2&&r[1]>2&&r[3]<h-2&&!used.some(u=>u[0]<r[2]&&u[2]>r[0]&&u[1]<r[3]&&u[3]>r[1]);
+   if(ok){used.push(r);el.style.transform=`translate(${r[0]}px,${r[1]}px)`}}
+  el.style.display=ok?'':'none'})}
+
+const dirs={front:[-.5,.6,1],back:[.45,.4,-1],end:[-1,.06,0],corner:[-1,.12,-.3]};
+function view(k){if(k==='corner'){set(0);open=0;parts[0].position.y=0}
+ const d=fit();lastC=mid.clone();lastD=d;ctl.target.copy(mid);if(k==='corner')ctl.target.set(-175,22,-68).applyMatrix4(root.matrix);
+ cam.position.copy(ctl.target).add(v3.set(...dirs[k]).normalize().multiplyScalar(k==='corner'?Math.max(190,150/Math.min(1,cam.aspect)):d));ctl.update();draw()}
+$('views').onclick=e=>{const v=e.target.dataset.v;if(v)view(v)};
+const toggle=(id,fn)=>$(id).onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);fn(on);draw()};
+toggle('flip',on=>flipGoal=on?1:0);toggle('names',on=>named=on);
+const ray=new THREE.Raycaster();let down=null;
+R.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+R.domElement.addEventListener('pointerup',e=>{if(!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6)return;const r=R.domElement.getBoundingClientRect();
+ ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:1-(e.clientY-r.top)/r.height*2},cam);const h=ray.intersectObjects(parts,false)[0];
+ if(lit)lit.material.emissive.set(0);lit=h?h.object:null;if(lit){lit.material.emissive.set(0x3a0d0a);say(lit.name,info[lit.name])}draw()});
+function size(){const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();draw()}
+const ro=new ResizeObserver(size);ro.observe(stage);
+fetch('parts.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(build).catch(()=>{const w=$('wait');if(w)w.textContent="The parts didn't load. Please reload the page."});
+}
+</script></body></html>

@@ -15,14 +15,14 @@ JACK_W, JACK_D, JACK_H = 18.2, 23.5, 15.7   # body, same drawing
 # Guitar in is the jack furthest from the screen's ribbon cable (x about 282)
 JACKS = [(238, "GUITAR IN"), (268, "FOOT PEDAL"), (304, "AMP OUT")]   # 30 and 36 apart, to clear the ribbon plug; Anthony has pedals with 21 to 22
 JACK_HOLE = 12.0              # Neutrik's drawing gives 11.4 mm; 0.6 mm more lets three jacks on one rigid board line up. The nut covers it
-DATA = (150, 15.0)            # the screw-cap USB panel cable
-SWITCH = (99, 13.5, 8.5)      # snap-in rocker: x, width, height. ESTIMATE from the seller's picture
+DATA = (150, 12.0)            # the screw-cap USB panel cable: its thread measures 11.5 (Anthony, 2026-12-25)
+SWITCH = (99, 14.0, 9.0)      # snap-in rocker: x, width, height. The real one fits the printed 14 x 9 trial hole (Anthony, 2026-12-27)
 USB = (60, 13.2, 7.4)         # opening for the cable's plug body (12.35 x 6.5 at most in the USB-C standard)
-LIGHT = (60, 33.0, 4.8)       # charge light above the USB socket: x, z, hole for a 5 mm LED pushed in from behind and glued, no holder. ESTIMATE
+LIGHT = (60, 33.0, 5.0)       # charge light above the USB socket: x, z, hole for a 5 mm LED pushed in from behind and glued, no holder. ESTIMATE
 LED_TRIAL = [(112, 4.7), (123, 4.8), (134, 5.0)]   # on the printed power strip only: which hole suits the real LEDs?
-ROCKER_TRIAL = [(198, 13.0, 8.0), (217, 14.0, 9.0)]   # on the printed strips only, either side of SWITCH's size
+ROCKER_TRIAL = [(198, 13.0, 8.0), (217, 14.0, 9.0)]   # on the printed strips only, the first guesses; 14 x 9 was the one that fitted
 JOINT = 180.0                 # the strips clip together here with a flat dovetail
-BRACKET = 15.0                # M3 screws either side of the USB socket, for the brackets that hold the power board
+from build_board_mounts import BLOCKS, BLOCK_Z, REAR      # M3 screws above the USB socket, into the printed blocks that hold the power board
 MAIN = (220, 314, 3.0, 103.0)  # x0, x1, y0, y1: 94 x 100. Stops clear of the right preset switch
 POWER = (37, 87, 2.0, 49.0)   # 50 x 47, from PowerBoard/build_board.py. Clear of the left preset switch (x 26) and the toggle
 BATTERY = (112, 198, 27, 88, 21)
@@ -34,24 +34,29 @@ PLUG = 15.0                   # ribbon plug with its cable, behind the screen's 
 BOX_X0, BOX_X1 = 290, 299     # header body. ESTIMATE
 PLUG_X1 = 311                 # end of the plug with the ribbon folded over. ESTIMATE
 BOX_H = 10.0                  # height of the header lying down. ESTIMATE
-SWITCH_DEPTH = 30.0           # preset switch below the lid, with its tags. ESTIMATE
+SWITCH_DEPTH = 23.1           # preset switch below the lid's underside, set as low as it goes (measured from Anthony's photos, 2026-12-25; tags come off the side)
 top = Z - JACK_AXIS           # top face of the main board
 
-# ---------- clearance under the lid (screen stack from build_screen_mount.py: retainer bar to 13.0, screw heads about 2 more) ----------
+# ---------- clearance under the lid (screen stack from build_screen_mount.py: retainer bar to 14.45, screw heads about 2 more) ----------
 S = 30 / 160; C = math.cos(math.atan(S))
-def lid(y, depth): return 60 - y * S - depth / C
-SCREEN_Y = (11, 89); STACK = 15.0
+def lid(y, depth): return REAR - y * S - depth / C
+SCREEN_Y = (11, 89); SCREEN_BACK = 11.95; STACK = 16.45
 def room(y): return lid(y, STACK if SCREEN_Y[0] <= y <= SCREEN_Y[1] else 1.5) - top
 print(f"main board: top face at z {top:.1f}, underside {top-PCB:.1f}")
-for name, y, need in (("jack bodies", JACK_D + 1.5, JACK_H), ("board at the screen's front edge", 89, 14), ("mid board", 50, 14)):
+for name, y, need in (("jack bodies", JACK_D + 1.5, JACK_H), ("the Seed on its sockets, front edge", 68, 14), ("capacitors at the screen's front edge", 89, 7.7 + 2)):
     print(f"  {name}: {room(y):.1f} mm above the board, {need} needed")
     assert room(y) > need
 print(f"battery pack: {lid(BATTERY[3], STACK) - 1.0:.1f} mm high space at its front edge, {BATTERY[4]} needed")
 assert lid(BATTERY[3], STACK) - 1.0 > BATTERY[4]
+DATA_DEEP, DATA_BODY = 17.3, 16.0      # screw-cap USB behind the steel: depth measured by Anthony, 2026-12-25; width read off the photo, ESTIMATE
+gap = BATTERY[2] - (T + DATA_DEEP)
+over = lid(BATTERY[2], STACK) - (1.0 + BATTERY[4])
+print(f"behind the screw-cap USB: {gap:.1f} mm to the battery, then {over:.1f} mm above the battery for its 4 mm cable")
+assert gap >= 5 and over > 8 and lid(T + DATA_DEEP, STACK) > Z + DATA_BODY / 2
 assert MAIN[1] <= 324 - 10                             # right preset switch, taken as 20 mm across. ESTIMATE
 assert all(abs(x - JP1_X) >= JACK_W / 2 + 3 for x, _ in JACKS)
-for y in (25, 50, 75): print(f"under the screen's ribbon plug, y {y}: {lid(y, 10.5 + PLUG) - top:.1f} mm above the main board")
-assert lid(75, 10.5 + PLUG) - top > 5
+for y in (25, 50, 75): print(f"under the screen's ribbon plug, y {y}: {lid(y, SCREEN_BACK + PLUG) - top:.1f} mm above the main board")
+assert lid(75, SCREEN_BACK + PLUG) - top > 5
 print(f"over the main board's box header, y 89: {lid(89, STACK) - top:.1f} mm, {BOX_H} needed")
 assert lid(89, STACK) - top > BOX_H and PLUG_X1 < 324 - 10
 bulge = lid(59, 1.5 + SWITCH_DEPTH) - 1.0
@@ -78,7 +83,7 @@ def strip(x0, x1, z0=3.0, z1=52.0):
     hole(*DATA); label(DATA[0], "UPDATE")
     if x0 < SWITCH[0] < x1:
         s = s.cut(cq.Workplane("XY", origin=(0, 0, -1)).center(*P(SWITCH[0], Z)).rect(SWITCH[1], SWITCH[2]).extrude(T + 2)); label(SWITCH[0], "POWER")
-    for d in (-BRACKET, BRACKET): hole(USB[0] + d, 3.4)
+    for x, _ in BLOCKS: hole(x, 3.4, BLOCK_Z)
     hole(LIGHT[0], LIGHT[2], LIGHT[1])
     for x, d in LED_TRIAL: hole(x, d, 12.0); label(x, str(d), 19.5)
     if x0 < USB[0] < x1:
@@ -114,7 +119,7 @@ for x, t in JACKS:
 a.add_patch(Circle((R(DATA[0]), Z), 11, fc="#555", ec="#222")); a.text(R(DATA[0]), 40, "UPDATE\n(screw cap)", ha="center", fontsize=11, weight="bold")
 a.add_patch(Rectangle((R(SWITCH[0]) - 7.5, Z - 4.5), 15, 9, fc="#222", ec="#000")); a.text(R(SWITCH[0]), 40, "ON / OFF", ha="center", fontsize=11, weight="bold")
 a.add_patch(FancyBboxPatch((R(USB[0]) - 4, Z - 1), 8, 2, boxstyle="round,pad=2.7", fc="black"))
-for d in (-BRACKET, BRACKET): a.add_patch(Circle((R(USB[0]) + d, Z), 2.6, fc="#999", ec="#333"))
+for x, _ in BLOCKS: a.add_patch(Circle((R(x), BLOCK_Z), 2.6, fc="#999", ec="#333"))
 a.add_patch(Circle((R(LIGHT[0]), LIGHT[1]), 2.4, fc="#d22", ec="#333")); a.text(R(LIGHT[0]) + 8, LIGHT[1], "charge light", va="center", fontsize=9)
 a.text(R(USB[0]), 43, "5V USB-C", ha="center", fontsize=11, weight="bold")
 b.set_title("Inside, seen from above with the lid off (back of the pedal at the top)", loc="left", fontsize=15, weight="bold")

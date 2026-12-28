@@ -2,7 +2,7 @@
 fits a 256 x 256 mm bed. The wrap is turned so its sloped top lies flat on the bed, outer face down.
 Glue-on lap tabs (printed pieces only, not part of the steel design) are added on the inside faces across the cut:
 each tab is fused to one half and overhangs the other by HALF mm, alternating between halves.
-Usage: python3 cad/build_test_print.py step_dir out_dir"""
+Usage: python3 cad/build_test_print.py plastic_step_dir out_dir     (STEP files from build_case.py's "plastic" option, without the powder coat allowance)"""
 import sys, math, cadquery as cq
 step, out = sys.argv[1], sys.argv[2]
 def flip(w): return w.mirror("YZ", basePointVector=(175, 0, 0))   # the STEP files count x from the player's right; the sums here count from the left, so flip on the way in and back on the way out

@@ -2,14 +2,16 @@ import sys, numpy as np, cadquery as cq
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, Circle, Arc, Polygon
-out = sys.argv[1]
+out = sys.argv[1]             # folder with the STEP files; the drawing is saved there too
+COLLAR = len(sys.argv) > 2    # "collar": the version for the steel shop to review, with the raised collars drawn (see build_collar_review.py)
+NAME = "FOR_REVIEW_lid_with_collars" if COLLAR else "Pedal_Sheet2_threaded_holes_drawing"
 D = 160.0
 
-# real section outline of the wrap at x = 20 (clear of holes), taken from the STEP model
+# real section outline of the wrap at x = 16 (clear of holes and of the flanges' cut-back ends; 20 cut through a preset switch hole), taken from the STEP model
 wrap = cq.importers.importStep(out + "/Pedal_Sheet2_wrap_1p5mm.step").val()
-slab = cq.Solid.makeBox(0.02, 200, 100, pnt=cq.Vector(20, -20, -10))
+slab = cq.Solid.makeBox(0.02, 200, 100, pnt=cq.Vector(16, -20, -10))
 sec = wrap.intersect(slab)
-face = [f for f in sec.Faces() if abs(f.normalAt().x) > 0.99 and abs(f.Center().x - 20) < 0.02][0]
+face = [f for f in sec.Faces() if abs(f.normalAt().x) > 0.99 and abs(f.Center().x - 16) < 0.02][0]
 pts = []
 for e in face.outerWire().Edges():
     pts += [(p.y, p.z) for p in e.positions([i / 24 for i in range(25)])]
@@ -26,7 +28,7 @@ def dim_h(x0, x1, y, label): arrow((x0, y), (x1, y)); txt((x0 + x1) / 2, y + 2.4
 def dim_v(y0, y1, x, label): arrow((x, y0), (x, y1)); txt(x - 1.4, (y0 + y1) / 2, label, 8, 'right', rot=90)
 
 ax.add_patch(Rectangle((8, 8), W_MM - 16, H_MM - 16, fill=False, lw=1.4, ec=INK))
-txt(20, 283.5, 'PEDAL CASE  -  SHEET 2: WRAP  (front face, sloped top, rear face)', 12.5, weight='bold')
+txt(20, 283.5, ('FOR REVIEW, NOT FOR PRODUCTION  -  ' if COLLAR else '') + 'PEDAL CASE  -  SHEET 2: WRAP  (front face, sloped top, rear face)', 12.5, weight='bold')
 txt(20, 277, 'Drawing to show the threaded holes. All dimensions in mm. Views are not to scale; the dimensions govern.', 8.5, c='#333')
 
 # ===================== VIEW A: seen from underneath =====================
@@ -35,7 +37,7 @@ P = lambda x, y: (ox + k * x, oy - k * y)
 txt(ox - 6, 270.5, 'VIEW A  -  seen from underneath  (rear edge at the top; the part is symmetrical left to right)', 9, weight='bold')
 ax.add_patch(Rectangle(P(0, D), k * 350, k * D, fill=False, lw=1.4, ec=INK))
 for (ya, yb) in [(0, 15), (D - 15, D)]:
-    ax.add_patch(Polygon([P(4, ya), P(346, ya), P(346, yb), P(4, yb)], closed=True, fc='#e6edf7', ec=INK, lw=0.9))
+    ax.add_patch(Polygon([P(12, ya), P(338, ya), P(338, yb), P(12, yb)], closed=True, fc='#e6edf7', ec=INK, lw=0.9))
 txt(ox + k * 117, oy - k * 7.5, 'REAR FLANGE  (rests on the base plate)', 7, 'center', c='#444')
 txt(ox + k * 117, oy - k * (D - 7.5), 'FRONT FLANGE  (rests on the base plate)', 7, 'center', c='#444')
 txt(ox + k * 175, oy - k * 80, 'underside of the sloped top\n(screen, switch and jack openings not shown)', 7.5, 'center', c='#777')
@@ -66,7 +68,7 @@ txt(ox + k * 175, P(0, D)[1] - 5, 'Hole positions are measured from the outer fa
 # ===================== VIEW B: section through the part =====================
 sx, sz = 34, 68
 S = lambda y, z: (sx + k * y, sz + k * z)
-txt(sx - 6, 126, 'VIEW B  -  side section (taken at x = 20 mm, clear of the holes)', 9, weight='bold')
+txt(sx - 6, 126, 'VIEW B  -  side section (taken at x = 16 mm, clear of the holes)', 9, weight='bold')
 poly = np.array([S(y, z) for y, z in prof])
 ax.add_patch(Polygon(poly, closed=True, fc='#dfe6f0', ec=INK, lw=1.0))
 for y in (9, D - 9):
@@ -95,9 +97,27 @@ line(Q(50.6, 0), Q(52, 0), 0.35, '#555'); line((hx - 9, hy), (Q(50.6, 9)[0], hy)
 dim_v(Q(0, 0)[1], hy, Q(50.6, 0)[0], '9')
 dim_v(Q(0, 0)[1], Q(0, 15)[1], Q(69.6, 0)[0], '15')
 line(Q(68, 0), Q(70, 0), 0.35, '#555'); line(Q(68, 15), Q(70, 15), 0.35, '#555')
-ax.annotate('M3 x 0.5 - 6H\nTHROUGH  (1.5 mm sheet)', xy=(hx + ks * 1.5 * 0.71, hy - ks * 1.5 * 0.71), xytext=(dx0 + 40, dy0 - 92),
+ax.annotate('M3 x 0.5 - 6H\n' + ('THROUGH SHEET AND COLLAR' if COLLAR else 'THROUGH  (1.5 mm sheet)'), xy=(hx + ks * 1.5 * 0.71, hy - ks * 1.5 * 0.71), xytext=(dx0 + 40, dy0 - 92),
             fontsize=9, weight='bold', color=BLUE, ha='center', va='top', arrowprops=dict(arrowstyle='-', color=BLUE, lw=0.8))
 txt(dx0 + 40, dy0 - 105, 'tap drill  Ø2.5 mm  (as modelled)', 7.5, 'center', c='#333')
+
+# ===================== DETAIL D: section through one collar, 10:1 =====================
+if COLLAR:
+    from build_collar_review import OD, TOTAL, BORE, T
+    kd = 10.0; gx, gy = 345, 80
+    G = lambda x, z: (gx + kd * x, gy + kd * z)
+    txt(304, 132, 'DETAIL D  -  section through one raised collar (10 : 1)', 9, weight='bold')
+    for s in (-1, 1):
+        ax.add_patch(Polygon([G(s * a, b) for a, b in ((BORE / 2, 0), (3.6, 0), (3.6, T), (OD / 2, T), (OD / 2, TOTAL), (BORE / 2, TOTAL))], closed=True, fc='#dfe6f0', ec=INK, lw=1.0))
+        line(G(s * 1.5, 0), G(s * 1.5, TOTAL), 0.6, BLUE, '--')
+    line(G(0, -0.5), G(0, TOTAL + 0.5), 0.4, BLUE, '-.')
+    for z in (0, T, TOTAL): line(G(-3.7 if z < TOTAL else -OD / 2, z), G(-5.0 if z in (0, TOTAL) else -4.3, z), 0.35, '#555')
+    arrow(G(-4.1, 0), G(-4.1, T)); txt(G(-4.1, 0)[0] + 0.6, G(0, T / 2)[1], '1.5', 7)
+    dim_v(G(0, 0)[1], G(0, TOTAL)[1], G(-4.8, 0)[0], f'{TOTAL} total*')
+    for x in (-OD / 2, OD / 2): line(G(x, TOTAL), G(x, TOTAL + 0.75), 0.35, '#555')
+    dim_h(G(-OD / 2, 0)[0], G(OD / 2, 0)[0], G(0, TOTAL + 0.6)[1], f'Ø{OD}*')
+    txt(G(3.8, 0)[0], G(0, 2.3)[1], 'inside of the case', 7, c='#444'); txt(G(3.8, 0)[0], G(0, 0.75)[1], 'Ø2.5 bore,\ntapped M3 x 0.5', 7, c=BLUE)
+    txt(gx, G(0, -0.75)[1], 'this face stays flat: it rests on the base plate      * = estimate, your standard tooling size is fine', 6.8, 'center', c='#444')
 
 # ===================== notes =====================
 notes = [
@@ -105,12 +125,16 @@ notes = [
  "1.  Material: cold rolled sheet steel, 1.5 mm thick. One bent part; the folded 3D model is supplied as a STEP file.",
  "2.  THREADED HOLES: six only, in the two flanges, at the positions in View A.",
  "     Thread M3 x 0.5, class 6H, through the 1.5 mm sheet.",
- "3.  An extruded (pulled-up) thread, or an M3 self-clinching nut, is acceptable instead of a cut thread.",
- "     If extruded, please form it upwards, away from the face that rests on the base plate, and tell us which method you use.",
- "4.  The screw enters from underneath through a 4.5 mm hole in the base plate (a separate part).",
- "5.  Every other hole on this part is plain, not threaded (switch, LED, screen, jack, DC and USB openings).",
- "6.  General tolerances ISO 2768-m. Deburr and break sharp edges.",
+ "3.  FIRST CHOICE: extruded (punched and pulled-up) holes, collar about 1 mm or more, then tapped M3.",
+ "     Form the collar upwards, away from the face that rests on the base plate. If you can't, quote plain cut threads instead.",
+ "4.  The screw enters from underneath through a 4.7 mm hole in the base plate (a separate part).",
+ "5.  Every other hole on this part is plain, not threaded (switch, LED, screen, jack, rocker and USB openings).",
+ "6.  General tolerances ISO 2768-m. Deburr and break sharp edges. If powder coated: keep the six M3 threads free of powder.",
 ]
+if COLLAR:
+    notes[3:6] = ["     Thread M3 x 0.5, class 6H, through the sheet and the collar.",
+                  "3.  Extruded (punched and pulled-up) holes, then tapped: total thread depth 2.5 mm or more wanted, sheet included.",
+                  "     Tell us the depth you can reach. If collars can't be made here, plain M3 tapped holes in the sheet are acceptable."]
 yy = 51.5
 for i, n in enumerate(notes):
     txt(24, yy - i * 4.9, n, 8.2 if i else 9, weight='bold' if i == 0 else 'normal')
@@ -123,12 +147,12 @@ for r in rows: line((bx0, r), (bx0 + bw, r), 0.8)
 line((bx0 + 98, by0), (bx0 + 98, by0 + bh * 0.75), 0.8)
 txt(bx0 + 3, by0 + bh * 0.875, 'PART:  Pedal case - Sheet 2, wrap (front, top and rear)', 10, weight='bold')
 txt(bx0 + 3, by0 + bh * 0.625, 'MATERIAL:  cold rolled steel, 1.5 mm', 8.5)
-txt(bx0 + 101, by0 + bh * 0.625, 'FILE:  Pedal_Sheet2_wrap_1p5mm.step', 8.5)
+txt(bx0 + 101, by0 + bh * 0.625, 'FILE:  ' + (NAME + '.step' if COLLAR else 'Pedal_Sheet2_wrap_1p5mm.step'), 8.5)
 txt(bx0 + 3, by0 + bh * 0.375, 'TOLERANCE:  ISO 2768-m', 8.5)
 txt(bx0 + 101, by0 + bh * 0.375, 'UNITS:  mm       SCALE:  not to scale', 8.5)
-txt(bx0 + 3, by0 + bh * 0.125, 'DATE:  2026-12-11        REV:  A', 8.5)
+txt(bx0 + 3, by0 + bh * 0.125, 'DATE:  2026-12-28        REV:  FOR REVIEW' if COLLAR else 'DATE:  2026-12-11        REV:  A', 8.5)
 txt(bx0 + 101, by0 + bh * 0.125, 'DRAWING:  threaded holes, sheet 1 of 1', 8.5)
 
-fig.savefig(out + "/Pedal_Sheet2_threaded_holes_drawing.pdf")
-fig.savefig(out + "/Pedal_Sheet2_threaded_holes_drawing.png", dpi=130)
+fig.savefig(out + f"/{NAME}.pdf")
+fig.savefig(out + f"/{NAME}.png", dpi=130)
 print("saved")
