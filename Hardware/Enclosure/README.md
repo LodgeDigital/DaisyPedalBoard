@@ -6,30 +6,31 @@ and two printed support posts. 350 x 160 mm, 60 mm high at the rear and 30 mm at
 ![The finished pedal, artist's impression, from the front](pictures/pedal_front.png)
 ![The back, artist's impression](pictures/pedal_back.png)
 
-These two pictures show how it should look: satin black, red LEDs, silver footswitches. ChatGPT made them on 2026-12-23 from our 3D model and the
+These two pictures show how it should look (the steel's finish is now matte black, as JLC has only matte or glossy; Anthony, 2026-12-29): satin black, red LEDs, silver footswitches. ChatGPT made them on 2026-12-23 from our 3D model and the
 real screen picture. They are not photos and not to be measured from; the rocker switch and the screw cap are only roughly the right shape.
 
-## What has been test-fitted (2026-12-28)
+## What has been test-fitted (2026-12-30)
 
-All trials so far were in printed plastic. No steel has been ordered.
+All trials so far were in printed plastic. The steel files went to JLC for review on 2026-12-29 (not paid for yet). On 2026-12-30 they refused the groove across the ends of the base's top flanges: a mistake, now removed (every end cut goes straight through the sheet). The revised base is in `step/`; the printed pieces differ only by up to 1 mm at those four hidden corners.
 
 | Part | State |
 |---|---|
 | End joint of lid and base | Test-fitted, fits very well |
 | Bezel v7 and centre support v5 | Printed, the clip fits very well. The foam hasn't arrived, so the screen isn't at its final height |
-| Screen end supports, in their latest versions | Fit not confirmed |
+| Screen end supports, in their latest versions | Printed, fit perfectly (Anthony, 2026-12-29) |
 | Rocker hole 14 x 9, LED holes 5.0 | Tried on the flat strips with the real parts |
-| Screw-cap USB hole 12 | Sized from the real thread (11.5 mm); fit not confirmed |
+| Screw-cap USB hole 12.2 | Anthony's size, 2026-12-28 (was 12); not printed at 12.2 |
 | Jack spacing | Fine with real plugs; the real jacks and boards are NOT tried yet |
 | Screen ribbon | Fits round the main board dummy, more than 2 mm over its socket. Not closed up with a base yet |
 | Lid support posts | NOT test-fitted |
 | Board posts, blocks and seat | NOT test-fitted |
 | Main board, power board, USB-C opening | NOT test-fitted: the real boards haven't arrived |
 | Battery (size and place) | ESTIMATE until the pack arrives |
+| Inspection base (`printed/inspection_base/`) | NOT printed yet. Its closed-case check at 60 mm comes before paying for the steel |
 | M3 holes and 5 mm feet | NOT test-fitted |
 | Powder coat allowance, raised M3 collars, earthing | NOT tried: they need the steel |
 
-The four pieces in `printed/test_enclosure/` have the final holes and end joint. They haven't been printed in this version, and there is no plan to: the earlier prints did the job.
+The four pieces in `printed/test_enclosure/` have the final holes and end joint. Remade on 2026-12-29 at Anthony's request, to match the steel sent to JLC, with the base's joining tabs 3 mm clear of the lid's lips (they used to run 2 mm under them). Not printed in this version yet.
 
 ## Layout
 
@@ -37,7 +38,7 @@ The four pieces in `printed/test_enclosure/` have the final holes and end joint.
 |---|---|
 | `cad/` | CadQuery scripts. `build_case.py` builds both STEP files; `drawing.py` makes the threaded-holes drawing. |
 | `step/` | The two parts to send to a sheet-metal service. **Upload only the two part files**, never the `VIEW_ONLY` assembly (they price each STEP as a part). |
-| `drawings/` | Threaded-holes drawing for Sheet 2 (JLCCNC and PCBWay both ask for it). |
+| `drawings/` | Threaded-holes drawing for Sheet 2 (JLCCNC and PCBWay both ask for it). `Pedal_lid_order_drawing_2026-12-29.pdf` is the one sent to JLC, with the raised collars (`python3 cad/drawing.py DIR order`). |
 | `pictures/` | How the finished pedal should look (made with ChatGPT). |
 | `pages/` | HTML source of the Case drawing, the 3D model and the support-post page. Open in a browser (the 3D pages load three.js from a CDN). |
 
@@ -47,7 +48,7 @@ The four pieces in `printed/test_enclosure/` have the final holes and end joint.
 - **Sheet 2** (1.5 mm): wrap: front, sloped top and rear. The top rests on the side-wall flanges with no screws.
 - Six M3 screws from underneath go into the wrap's front and rear flanges (3 each).
   Threads: punched, pulled-up holes tapped M3, collar into the case, if the steel shop offers them; otherwise plain cut threads (Anthony, 2026-12-27).
-- **Powder coat** (Anthony, 2026-12-27, instead of painting by hand): it makes an opening about 0.16 mm smaller, so `COAT` in `cad/build_case.py` cuts every opening 0.2 mm bigger
+- **Powder coat, smooth matte black** (Anthony, 2026-12-27 and 29, instead of painting by hand): it makes an opening about 0.16 mm smaller, so `COAT` in `cad/build_case.py` cuts every opening 0.2 mm bigger
   than the finished size listed below (the screen cut-out 0.4 mm). The six M3 tap holes are not enlarged: the shop keeps the threads free of powder. For plastic test prints, `python3 cad/build_case.py DIR plastic` leaves it out.
 - **Coat both sheets all over, inside and out, cut edges too.** No bare strips where they meet: it is ungalvanised steel and may stand on damp floors (Anthony, 2026-12-27).
 - **Earthing** (agreed with Anthony, 2026-12-27; to be proved with a meter): the six closing screws join lid and base. After coating, run an M3 tap through the lid's threads,
@@ -75,7 +76,7 @@ Origin at the rear left of the base, seen from the player's side. x is across to
 - LEDs have no holders (Anthony, 2026-12-23): a 5 mm LED is pushed up from behind and glued, legs in heat-shrink. By calculation its tip stands about 0.3 mm
   above the steel. On the printed strip only the 5.0 mm hole took the LED, snugly (4.7 and 4.8 were too tight). The LED body measures 4.7 mm, so 5.0 suits the steel too: paint makes a hole 0.1 to 0.2 mm smaller
 - Screen cut-out: 230 x 78 centred at x = 175, 50 mm down the slope
-- Rear wall, centres 21 mm up: USB-C power x = 60 (13.2 x 7.4 slot, two Ø3.4 M3 holes at x = 50.85 and 75.05, 27.5 mm up, for the power board blocks), charge light x = 60 at 33 mm up (Ø5.0), on/off rocker x = 99 (14 x 9, tried with the real switch), screw-cap USB x = 150 (Ø12), jacks x = 238, 268, 304 (Ø12). The USB-C slot and the jack holes are ESTIMATES until tried with the real boards
+- Rear wall, centres 21 mm up: USB-C power x = 60 (13.2 x 7.4 slot, two Ø3.4 M3 holes at x = 50.85 and 75.05, 27.5 mm up, for the power board blocks), charge light x = 60 at 33 mm up (Ø5.0), on/off rocker x = 99 (14 x 9, tried with the real switch), screw-cap USB x = 150 (Ø12.2), jacks x = 238, 268, 304 (Ø12). The USB-C slot and the jack holes are ESTIMATES until tried with the real boards
 
 ## Support posts
 
@@ -91,12 +92,21 @@ Built by `cad/build_board_mounts.py`, print files in `printed/board_mounts/`. Al
 - **Power board blocks** (two): stand on the power board near the USB socket, screwed from below the board and through the back panel.
 - **Main board seat**: screwed to the base, carries the board's front edge on two layers of 0.8 mm foam tape. The jack nuts hold the back edge.
 
+## Right screen support, print version
+`printed/Screen_retainer_right_with_webs_print.stl` (`python3 cad/build_right_support_print.py printed`, after `build_screen_mount.py`) is the same part with two breakaway webs in its window: they tie the thin
+strip to the body every 6 mm as it grows (it flapped without them, Anthony, 2026-12-29) and carry the bridge at the top. No slicer supports; cut the webs away afterwards.
+
 ## Support behind the middle of the screen
 
 `cad/build_screen_support.py` makes a one-piece bar that stops the middle of the screen bowing when it's touched (`printed/screen_support/`). It touches the screen board
 on two 0.8 mm foam pads only. It is 3 mm thick instead of 5.5 where the plug of the screw-cap USB lead passes under it (1.7 mm clear in the model). It hooks 1.8 mm into a recess in the bezel's rear wall and snaps 1.8 mm into one in the front wall (1.1 until 2026-12-28; Anthony wanted more grip. Bezel and bar must be from the same version), after the bezel is in the lid; pull the finger tab at the front
 to release it. The recesses are cut into the walls by `cad/build_screen_mount.py`, so the bezel still drops in from outside (an earlier version had glued-on sockets, which would have
 stopped that). Printed on 2026-12-28 and the clip fits very well; the foam pads are still to be tried.
+
+## Inspection base (test tool, not part of the steel case)
+
+`cad/build_inspection_base.py` makes a flat printed base with 13 windows and no end walls (`printed/inspection_base/`), to look at how things fit in the closed printed lid. Its inside face is at the steel base's
+height and it has all the same holes. It is 2 mm thick with 6.5 mm ribs underneath, in two halves with dovetails and four glued tabs. Fits both the old and the current printed lid in the model. Not printed yet.
 
 ## Battery dummy
 
@@ -133,7 +143,7 @@ Parts in `printed/`, built by `cad/build_screen_mount.py`. See `pages/ScreenMoun
 `cad/build_test_print.py` splits both sheets at X = 124 mm (clear of all holes, posts and switch nuts, and giving 130 and 232 mm pieces) into four pieces for a 256 mm bed (Bambu X1C or P1),
 in `printed/test_enclosure/`. The wrap pieces are turned so the sloped top lies flat on the bed, outer face down. The plastic stands in for the
 steel at its real thickness (1 mm and 1.5 mm), so it is floppy but tests fit. Seven glue-on lap tabs (2 mm thick, 12 mm wide, 6 mm either side of the cut)
-sit on the inside faces: three on the base plate, two on the underside of the front band of the top, one on the rear wall and one on the front wall. Each tab is
+sit on the inside faces: three on the base plate (3 mm clear of the lid's lips), two on the underside of the front band of the top, one on the rear wall and one on the front wall. Each tab is
 printed on one half and overhangs the other, alternating, so the halves register when glued. The tabs are for the printed test only; they are not in the steel files.
 Supports are needed under the flanges and under the tab overhangs. Largest piece 232 x 167 x 58 mm. Slicer: 0.4 mm nozzle, 0.2 mm layers, thin-wall detection on (the sheets are only 2 to 4 lines wide, so they print as solid perimeters), supports everywhere (NOT "on build plate only": the folded edges stand over the part itself).
 
@@ -145,8 +155,8 @@ Supports are needed under the flanges and under the tab overhangs. Largest piece
 - Printed mock-up still to test: fit of the switches, posts and screen frame.
 
 ## End joint and end test piece (printed and test-fitted 2026-12-27: "very good")
-The end walls stand 0.8 mm clear of the lid's front and rear (was 2.0) and their top corners are rounded. The lid's flanges start 12 mm in from each end, so the one-piece base
-goes straight in from below: before this it would have caught at all four corners. The base plate stops 2 mm in at the front and rear.
+The end walls stand 0.8 mm clear of the lid's front and rear (was 2.0) and their top corners are cut back a little. The lid's flanges start 12 mm in from each end, so the one-piece base
+goes straight in from below: before this it would have caught at all four corners. The base plate stops 2.3 mm in at the front and rear.
 At each corner the lid's end stays straight, parted from the folded lip by a 1.5 x 3.5 mm slit, because JLCCNC needs 6 mm of sheet past a bend in 1.5 mm steel. The end walls' tops
 sit 0.5 mm below the lid, for bend tolerance and paint (they touched it before).
 `cad/build_end_test.py` cuts a 30 mm slice off the right-hand end of both sheets to try this: `printed/end_test/End_test_lid.stl`, `End_test_base.stl`, or both on one plate.

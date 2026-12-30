@@ -4,7 +4,8 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle, Circle, Arc, Polygon
 out = sys.argv[1]             # folder with the STEP files; the drawing is saved there too
 COLLAR = len(sys.argv) > 2    # "collar": the version for the steel shop to review, with the raised collars drawn (see build_collar_review.py)
-NAME = "FOR_REVIEW_lid_with_collars" if COLLAR else "Pedal_Sheet2_threaded_holes_drawing"
+ORDER = COLLAR and sys.argv[2] == "order"     # "order": the same drawing, worded for the real order (2026-12-29)
+NAME = "Pedal_lid_1p5mm" if ORDER else "FOR_REVIEW_lid_with_collars" if COLLAR else "Pedal_Sheet2_threaded_holes_drawing"
 D = 160.0
 
 # real section outline of the wrap at x = 16 (clear of holes and of the flanges' cut-back ends; 20 cut through a preset switch hole), taken from the STEP model
@@ -28,7 +29,7 @@ def dim_h(x0, x1, y, label): arrow((x0, y), (x1, y)); txt((x0 + x1) / 2, y + 2.4
 def dim_v(y0, y1, x, label): arrow((x, y0), (x, y1)); txt(x - 1.4, (y0 + y1) / 2, label, 8, 'right', rot=90)
 
 ax.add_patch(Rectangle((8, 8), W_MM - 16, H_MM - 16, fill=False, lw=1.4, ec=INK))
-txt(20, 283.5, ('FOR REVIEW, NOT FOR PRODUCTION  -  ' if COLLAR else '') + 'PEDAL CASE  -  SHEET 2: WRAP  (front face, sloped top, rear face)', 12.5, weight='bold')
+txt(20, 283.5, ('FOR REVIEW, NOT FOR PRODUCTION  -  ' if COLLAR and not ORDER else '') + 'PEDAL CASE  -  SHEET 2: WRAP  (front face, sloped top, rear face)', 12.5, weight='bold')
 txt(20, 277, 'Drawing to show the threaded holes. All dimensions in mm. Views are not to scale; the dimensions govern.', 8.5, c='#333')
 
 # ===================== VIEW A: seen from underneath =====================
@@ -135,9 +136,15 @@ if COLLAR:
     notes[3:6] = ["     Thread M3 x 0.5, class 6H, through the sheet and the collar.",
                   "3.  Extruded (punched and pulled-up) holes, then tapped: total thread depth 2.5 mm or more wanted, sheet included.",
                   "     Tell us the depth you can reach. If collars can't be made here, plain M3 tapped holes in the sheet are acceptable."]
+if ORDER:
+    notes[1] = "1.  Material: cold rolled sheet steel, 1.5 mm. One bent part, folded shape in the STEP file. General tolerances ISO 2768-m."
+    notes[5] = "     If collars can't be made, make plain M3 tapped holes through the 1.5 mm sheet instead. That is acceptable."
+    notes[7] = "5.  Every other hole on this part is plain, not threaded. Openings already include an allowance for the powder."
+    notes[8] = "6.  FINISH: powder coat, smooth matte black, all surfaces inside and outside. Deburr and break sharp edges first."
+    notes.append("     KEEP THE SIX M3 THREADS FREE OF POWDER (plug them, or tap them after coating).")
 yy = 51.5
 for i, n in enumerate(notes):
-    txt(24, yy - i * 4.9, n, 8.2 if i else 9, weight='bold' if i == 0 else 'normal')
+    txt(24, yy - i * (4.3 if ORDER else 4.9), n, 8.2 if i else 9, weight='bold' if i == 0 else 'normal')
 
 # ===================== title block =====================
 bx0, by0, bw, bh = 212, 14, 196, 48
@@ -150,7 +157,7 @@ txt(bx0 + 3, by0 + bh * 0.625, 'MATERIAL:  cold rolled steel, 1.5 mm', 8.5)
 txt(bx0 + 101, by0 + bh * 0.625, 'FILE:  ' + (NAME + '.step' if COLLAR else 'Pedal_Sheet2_wrap_1p5mm.step'), 8.5)
 txt(bx0 + 3, by0 + bh * 0.375, 'TOLERANCE:  ISO 2768-m', 8.5)
 txt(bx0 + 101, by0 + bh * 0.375, 'UNITS:  mm       SCALE:  not to scale', 8.5)
-txt(bx0 + 3, by0 + bh * 0.125, 'DATE:  2026-12-28        REV:  FOR REVIEW' if COLLAR else 'DATE:  2026-12-11        REV:  A', 8.5)
+txt(bx0 + 3, by0 + bh * 0.125, 'DATE:  2026-12-29        REV:  B' if ORDER else 'DATE:  2026-12-28        REV:  FOR REVIEW' if COLLAR else 'DATE:  2026-12-11        REV:  A', 8.5)
 txt(bx0 + 101, by0 + bh * 0.125, 'DRAWING:  threaded holes, sheet 1 of 1', 8.5)
 
 fig.savefig(out + f"/{NAME}.pdf")

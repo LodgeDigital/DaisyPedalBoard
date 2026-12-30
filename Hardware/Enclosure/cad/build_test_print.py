@@ -42,8 +42,9 @@ def export(w, name, report):
 # ---------- base ----------
 base = flip(cq.importers.importStep(f"{step}/Pedal_Sheet1_base_and_walls_1mm.step"))
 bl, br = half(base, True), half(base, False)
-for i, y in enumerate((25, 80, 135)):               # on the inner (upper) face of the 1 mm base plate
-    t = lap(i % 2 == 0, 'z', 1.0, +1, y=(y-12, y+12))
+BASE_TABS = ((18, 40), (69, 91), (120, 142))          # the lid's lips reach in to y 15 and 145: 3 mm clear (they ran 2 mm under them until 2026-12-29; Anthony had to trim them)
+for i, y in enumerate(BASE_TABS):               # on the inner (upper) face of the 1 mm base plate
+    t = lap(i % 2 == 0, 'z', 1.0, +1, y=y)
     if i % 2 == 0: bl = bl.union(t)
     else: br = br.union(t)
 baseL, baseR = bl, br
@@ -74,7 +75,7 @@ def cover(host, **r):
     try: v = host.intersect(b).val().Volume()
     except Exception: v = 0.0
     return v / b.val().Volume()
-cov = [("base tab y=%d" % y, cover(base, y=(y-12, y+12), z=(0, 1.0))) for y in (25, 80, 135)]
+cov = [("base tab y=%d-%d" % y, cover(base, y=y, z=(0, 1.0))) for y in BASE_TABS]
 cov += [("top plate tab %d" % i, cover(wr, y=yy, z=(0, 1.5))) for i, yy in enumerate(plate_tabs)]
 cov += [("rear wall tab", cover(wrap, y=(0, 1.5), z=(20, 44))), ("front wall tab", cover(wrap, y=(158.5, 160), z=(8, 24)))]
 print("tab footprint on solid sheet:", ", ".join("%s %.0f%%" % (c[0], 100*c[1]) for c in cov))
@@ -86,5 +87,11 @@ def vol(a, b):
 print("base halves overlap volume: %.3f mm3" % vol(baseL, baseR))
 print("wrap halves overlap volume: %.3f mm3" % vol(wl, wrr))
 print("plate tab y-ranges (print frame):", [(round(p, 1), round(q, 1)) for p, q in plate_tabs], "front band", tuple(round(v, 1) for v in front))
+# the real order of assembly: lid halves joined, base halves joined, then the base goes up into the lid from below
+back = lambda w: w.translate(tuple(-v for v in off)).rotate((0, 0, 0), (1, 0, 0), -ROT)
+lids, bases = [back(wl), back(wrr)], [baseL, baseR]
+for d in (0, 0.5, 1, 2, 3, 5, 8, 12, 20, 30, 40, 50, 60):
+    v = sum(vol(b.translate((0, 0, -d)), l) for b in bases for l in lids)
+    print("base %g mm below its place: %.3f mm3 overlap with the lid" % (d, v)); assert v < 0.01
 export(baseL, "Test_base_left", True); export(baseR, "Test_base_right", True)
 export(wl, "Test_wrap_left", True); export(wrr, "Test_wrap_right", True)

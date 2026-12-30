@@ -15,7 +15,7 @@ JACK_W, JACK_D, JACK_H = 18.2, 23.5, 15.7   # body, same drawing
 # Guitar in is the jack furthest from the screen's ribbon cable (x about 282)
 JACKS = [(238, "GUITAR IN"), (268, "FOOT PEDAL"), (304, "AMP OUT")]   # 30 and 36 apart, to clear the ribbon plug; Anthony has pedals with 21 to 22
 JACK_HOLE = 12.0              # Neutrik's drawing gives 11.4 mm; 0.6 mm more lets three jacks on one rigid board line up. The nut covers it
-DATA = (150, 12.0)            # the screw-cap USB panel cable: its thread measures 11.5 (Anthony, 2026-12-25)
+DATA = (150, 12.2)            # the screw-cap USB panel cable: its thread measures 11.5, but it needs 12.2 (Anthony, 2026-12-28)
 SWITCH = (99, 14.0, 9.0)      # snap-in rocker: x, width, height. The real one fits the printed 14 x 9 trial hole (Anthony, 2026-12-27)
 USB = (60, 13.2, 7.4)         # opening for the cable's plug body (12.35 x 6.5 at most in the USB-C standard)
 LIGHT = (60, 33.0, 5.0)       # charge light above the USB socket: x, z, hole for a 5 mm LED pushed in from behind and glued, no holder. ESTIMATE

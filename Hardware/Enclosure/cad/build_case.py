@@ -81,22 +81,26 @@ U = U.cut(cutter)
 # wall flange (bent inwards along the sloping top edge) as an extruded L, trimmed to the wall length
 GAP = 0.8                      # between each end wall and the inside of the wrap's front and rear (was 2.0; Anthony, 2026-12-27). Bends vary by about 0.4, and there is paint
 Y0, Y1 = T2 + GAP, D - T2 - GAP
-F0, F1 = 3.5, D - 3.5          # the walls' inward flanges are a little shorter, to stay clear of the wrap's inside bends
+F0, F1 = 3.8, D - 3.5          # where the walls' inward flanges start and stop, on their top face; a little shorter than the walls, to stay clear of the wrap's inside bends
 org = (0, -20, z_under(-20) - CLEAR)
 pl = cq.Plane(origin=org, xDir=(1, 0, 0), normal=tuple(d_dn))
 L1 = strip_profile(cq.Workplane(pl), [(T1/2, 10), (T1/2, T1/2), (10, T1/2)], T1, RIN1).extrude(220)
-L1 = L1.intersect(box(-1, W + 1, Y0, Y1, 0, 100)).cut(box(2, W, -1, F0, 0, 100)).cut(box(2, W, F1, D + 1, 0, 100))
+L1 = L1.intersect(box(-1, W + 1, Y0, Y1, 0, 100))
+# Every end cut has to go straight through the sheet. The flange and its bend end square to the slope; the wall below loses a small corner to meet them.
+# (Until 2026-12-30 a 2 mm rounding, meant for the wall only, also ran across the flange and left a groove part of the way through it. JLC refused it.)
+END = lambda y: (y + 20) / c   # distance along the slope from org to y
+for s0, s1 in ((0, END(F0)), (END(F1), 230)):
+    L1 = L1.cut(cq.Workplane(cq.Plane(origin=tuple(np.array(org) + s0 * d_dn), xDir=(1, 0, 0), normal=tuple(d_dn))).center(10, (RIN1 + T1) / 2 - 5).rect(24, RIN1 + T1 + 10).extrude(s1 - s0))
 L2 = L1.mirror("YZ", basePointVector=(W / 2, 0, 0))
 sheet1 = U.union(L1).union(L2)
 # end notches: remove side-wall bend material above the base plate at both ends
 sheet1 = sheet1.cut(box(-1, W + 1, -1, Y0, T1, 100)).cut(box(-1, W + 1, Y1, D + 1, T1, 100))
-# the walls' top corners, rounded by 2 mm to follow the wrap's bend
-for y, d in ((Y0, 1), (Y1, -1)):
-    r = 2.0; zt = lambda v: z_under(v) - CLEAR - 0.6; cy, cz = y + d * r, zt(y + d * r) - r
-    sheet1 = sheet1.cut(cq.Workplane("YZ", origin=(-1, 0, 0)).moveTo(y, cz).threePointArc((cy - d * r * math.sqrt(0.5), cz + r * math.sqrt(0.5)), (cy, cz + r))
-                        .lineTo(cy, cz + r + 4).lineTo(y - 2 * d, cz + r + 4).lineTo(y - 2 * d, cz).close().extrude(W + 2))
-# the base plate stops 2 mm in from the front and rear, where the wrap's bottom bend comes down onto it (Anthony, 2026-12-27: it stuck out like a ledge)
-INSET = 2.0
+for y, d, f in ((Y0, -1, F0), (Y1, 1, F1)):
+    yt = f - (RIN1 + T1) * s       # where the flange's end meets the bend line, on the wall
+    tri = cq.Workplane("YZ", origin=(-1, 0, 0)).polyline([(y + d, zc(y) - 1.5), (y, zc(y) - 1.5), (yt, zc(yt)), (y + d, zc(y + d))]).close().extrude(W + 2)
+    sheet1 = sheet1.cut(tri)
+# the base plate stops 2.3 mm in from the front and rear, where the wrap's bottom bend comes down onto it (Anthony, 2026-12-27: it stuck out like a ledge)
+INSET = Y0                     # 2.3: one straight edge with the walls (2.0 until 2026-12-30, which left a 0.3 mm step at each corner)
 for xa, xb in ((-1, 2), (W - 2, W + 1)):       # at the wall bends the edge is one straight cut, level with the wall
     sheet1 = sheet1.cut(box(xa, xb, -1, Y0, -1, 100)).cut(box(xa, xb, Y1, D + 1, -1, 100))
 sheet1 = sheet1.cut(box(-1, W + 1, -1, INSET, -1, T1 + 0.01)).cut(box(-1, W + 1, D - INSET, D + 1, -1, T1 + 0.01))
@@ -149,7 +153,7 @@ def ycut(x, z, w, h, slot=False):
     p = cq.Workplane("XZ", origin=(0, -2, 0)).center(x, z)
     return (p.slot2D(w + COAT, h + COAT) if slot else p.rect(w + COAT, h + COAT)).extrude(-6)
 rear = ycyl(238, ZJ, 12.0).union(ycyl(268, ZJ, 12.0)).union(ycyl(304, ZJ, 12.0))      # guitar in, foot pedal, amp out (Neutrik, on the main board)
-rear = rear.union(ycyl(150, ZJ, 12.0))                                                # screw-cap USB lead: its thread measures 11.5 (Anthony, 2026-12-25)
+rear = rear.union(ycyl(150, ZJ, 12.2))                                                # screw-cap USB lead: its thread measures 11.5, but it needs 12.2 (Anthony, 2026-12-28)
 rear = rear.union(ycut(99, ZJ, 14.0, 9.0))                                            # on/off rocker, snap-in: the real one fits a printed 14 x 9 hole (Anthony, 2026-12-27)
 rear = rear.union(ycut(60, ZJ, 13.2, 7.4, slot=True)).union(ycyl(BLOCKS[0][0], BLOCK_Z, 3.4)).union(ycyl(BLOCKS[1][0], BLOCK_Z, 3.4))   # USB-C power, and its two M3 bracket screws
 rear = rear.union(ycyl(60, 33.0, LED))     # charge light, above the USB power socket (same place as in build_back_panel.py)
